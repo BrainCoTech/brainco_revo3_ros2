@@ -1,0 +1,59 @@
+/**/vitai_sensor:
+  ros__parameters:
+    debug_timing: false  # true: 输出实际采集/发布频率、collect/拷贝/发布 P95 和发布时数据年龄
+    # 0: 连续 collect，与 benchmark 一致；正数为每指采集调用频率上限。
+    # 连续采集可能增加 CPU 占用。
+    collect_rate_hz: 40.0
+    # 每个指尖独立线程连续采集全部已开启数据；以下 rate 只控制 ROS 发布频率。
+    # 发布使用本轮采集结果；处理超时会降低实际频率，不补发旧数据。
+    # 开关同时控制 SDK 请求和 ROS 发布。修改后重启节点。
+    #单独只开某一项数据发布时频率可以适当提高
+    image_rate_hz: 10.0   # RAW_IMG、DEPTH_MAP
+    force_rate_hz: 15.0   # FORCE6D_VECTOR
+    marker_rate_hz: 20.0  # marker 向量和 XYZ_VECTOR
+    slip_rate_hz: 20.0    # SLIP_STATE
+    # 自动加载；按实际安装位置填写 SN。空 SN 不启用该指尖。
+    # 每模组分别配置模型：x86 通常 ONNX；Orin 使用兼容其运行环境的 TensorRT。
+    # force_model_path：相对路径以安装后的 revo3_driver 包资源目录为基准，
+    # 与运行 launch 的当前目录无关；也支持绝对路径。空路径使用 SDK 默认逻辑。
+    # vendor/vitai/models 中的模型及配套 JSON 随构建安装；新增/更新后需重新构建。
+    left:
+      thumb:
+        serial_number: "WTUVL1177X2600014"
+        force_model_path: "vendor/vitai/models/WTUVL1177X2600014/WTUVL1177X2600014.onnx.enc"
+      index:
+        serial_number: "WTUVL3177X26000B4"
+        force_model_path: "vendor/vitai/models/WTUVL3177X26000B4/WTUVL3177X26000B4.onnx.enc"
+      middle:
+        serial_number: "WTUVL3177X26000B9"
+        force_model_path: "vendor/vitai/models/WTUVL3177X26000B9/WTUVL3177X26000B9.onnx.enc"
+      ring:
+        serial_number: "WTUVL3177X26000B3"
+        force_model_path: "vendor/vitai/models/WTUVL3177X26000B3/WTUVL3177X26000B3.onnx.enc"
+      little:
+        serial_number: "WTUVL3177X26000B2"
+        force_model_path: "vendor/vitai/models/WTUVL3177X26000B2/WTUVL3177X26000B2.onnx.enc"
+    right:
+      thumb:
+        serial_number: "WTUVL2177X260000E"
+        force_model_path: "vendor/vitai/models/WTUVL2177X260000E/WTUVL2177X260000E.onnx.enc"
+      index:
+        serial_number: "WTUVL3177X26000BD"
+        force_model_path: "vendor/vitai/models/WTUVL3177X26000BD/WTUVL3177X26000BD.onnx.enc"
+      middle:
+        serial_number: "WTUVL3177X26000BA"
+        force_model_path: "vendor/vitai/models/WTUVL3177X26000BA/WTUVL3177X26000BA.onnx.enc"
+      ring:
+        serial_number: "WTUVL3168X2600080"
+        force_model_path: "vendor/vitai/models/WTUVL3168X2600080/WTUVL3168X2600080.onnx.enc"
+      little:
+        serial_number: "WTUVL3172X260009F"
+        force_model_path: "vendor/vitai/models/WTUVL3172X260009F/WTUVL3172X260009F.onnx.enc"
+    publish_raw_image: true
+    publish_depth_image: true
+    # 统一控制 origin/current/offset 三类marker采集，并合并发布到 /markers。
+    publish_markers: true
+    publish_xyz_vector: false       # markers的信息+深度坐标 = xyz_vector
+    publish_slip_state: true
+    # 六维力需要厂商有效模型；空路径不保证可用，不会自动下载或训练。
+    publish_force6d: true

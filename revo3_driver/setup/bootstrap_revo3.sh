@@ -116,19 +116,20 @@ finish_bootstrap() {
   echo "[4/4] Health check..."
   bash "${SCRIPT_DIR}/check_revo3_setup.sh"
   echo
-  echo "[DONE] protocol_modbus_left/right.yaml should use:"
+  echo "[DONE] protocol_left/right.yaml should use:"
   echo "  port: /dev/revo3_hand_left  (slave_id 126)"
   echo "  port: /dev/revo3_hand_right (slave_id 127)"
   echo ""
-  echo "Tip: edit config/protocol_modbus_left.yaml  → port: /dev/revo3_hand_left"
-  echo "     edit config/protocol_modbus_right.yaml → port: /dev/revo3_hand_right"
+  echo "Tip: edit config/protocol_left.yaml  → port: /dev/revo3_hand_left"
+  echo "     edit config/protocol_right.yaml → port: /dev/revo3_hand_right"
   echo ""
   echo "Launch: ros2 launch revo3_driver dual_revo3_system.launch.py"
 }
 
 main() {
   echo "== Revo3 Serial Bootstrap (revo3_hand_left / revo3_hand_right) =="
-  bash "${SCRIPT_DIR}/build_detect_revo3_ports.sh"
+  # Detection is SDK-free via setup/detect_revo3_ports.py (pyserial Modbus RTU);
+  # nothing to build.
 
   if [[ "$#" -eq 0 || "${1:-}" == "--auto" ]]; then
     auto_detect_ports

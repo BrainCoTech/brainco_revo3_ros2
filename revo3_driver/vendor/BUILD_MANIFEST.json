@@ -1,0 +1,15 @@
+{
+  "version": "2.3.5",
+  "architecture": "x86_64",
+  "source_commit": "8b4aa33773b4fab0eafac9bd3f9878ed8bfc811a",
+  "files": {
+    "LICENSE": "dbbdf2ef21a5e9478db99261dd0045f763440d880f9e3619202e27b2f8033abc",
+    "dist/include/revo3/revo3.hpp": "cee5e4a71863fdef3b4b7a59d8152874a6aa1fa788354087c7c64ded94b4f95d",
+    "dist/include/revo3-sdk.h": "a9245295e50082b064ee104e670d8b08a5a9315022ec6128291e1067b927c079",
+    "dist/shared/linux/libbc_revo3_sdk.so": "5429dfaf00797edc206f604a4062a893e38287c5e48d18727995c75744590022",
+    "dist/shared/linux/libudev.so.1": "d6c60a1ca427fc38c381a33adf95345e690e5b20191b7c0a6756c23f97030aa6",
+    "dist/shared/linux/libusb-1.0.so.0": "a9258764f1b0400ba2356194b89eb855db563dbad570fe6bb837603bb37db1e2",
+    "licenses/libudev1/copyright": "cc71aafd0f2989dead5452df2f4f17cbab8c59b4e7618973a1d9f6a0725a1ca5",
+    "licenses/libusb-1.0-0/copyright": "22184ce520ea729f24fb9ec9ee0849c9c7c6828cb796fe2cd174a480ce806420"
+  }
+}
