@@ -11,6 +11,14 @@
 - `meshes/`: visual and collision meshes
 - `rviz/revo3_hand.rviz`: RViz configuration
 
+## Joint directions
+
+The active left/right `may3` models use the joint axes from the `revo3`
+distribution, including the index, middle, ring and little MPR joints. These
+models are paired with the driver's current `mpr_joint_sign: 1` protocol
+configuration. Check model and hardware directions together when changing this
+sign or replacing a model.
+
 ## Build
 
 ```bash

@@ -6,6 +6,7 @@
 import os
 import tempfile
 import xacro
+import yaml
 
 from ament_index_python.packages import get_package_share_directory
 
@@ -24,29 +25,10 @@ from launch_ros.substitutions import FindPackageShare
 # visible stutter. Verify with: ros2 topic hz /<ns>/revo3_joint_state/joint_states
 DEFAULT_HAND_UPDATE_RATE = "200"
 
-
 def _resolve_config_path(config_root: str, override: str, default_filename: str) -> str:
     if override:
         return override if os.path.isabs(override) else os.path.join(config_root, override)
     return os.path.join(config_root, default_filename)
-
-
-def _patch_rviz_config(template_path: str, robot_description_topic: str) -> str:
-    """Write a temp RViz config with the namespaced robot_description topic."""
-    with open(template_path) as f:
-        content = f.read()
-
-    # Support both legacy absolute and relative placeholders.
-    for placeholder in ("/robot_description", "robot_description"):
-        needle = f"Value: {placeholder}"
-        if needle in content:
-            content = content.replace(needle, f"Value: {robot_description_topic}", 1)
-            break
-
-    tmp = tempfile.NamedTemporaryFile(mode="w", suffix=".rviz", delete=False)
-    tmp.write(content)
-    tmp.close()
-    return tmp.name
 
 
 def _load_controllers(
@@ -126,6 +108,9 @@ def launch_setup(context: LaunchContext):
         LaunchConfiguration("initial_positions_file")
     )
     update_rate = context.perform_substitution(LaunchConfiguration("update_rate"))
+    vitai_config_override = context.perform_substitution(
+        LaunchConfiguration("vitai_config_file")
+    )
 
     driver_share = get_package_share_directory("revo3_driver")
     driver_config_root = os.path.join(driver_share, "config")
@@ -134,13 +119,22 @@ def launch_setup(context: LaunchContext):
     protocol_config_file = _resolve_config_path(
         driver_config_root,
         protocol_config_override,
-        f"protocol_modbus_{hand_side}.yaml",
+        f"protocol_{hand_side}.yaml",
     )
+    with open(protocol_config_file) as config_stream:
+        hardware_config = yaml.safe_load(config_stream)["hardware"]
+    touch_mode = hardware_config.get("touch_mode", "summary")
+    if touch_mode not in ("disable", "summary", "raw", "both"):
+        raise ValueError("hardware.touch_mode must be disable, summary, raw or both")
+
     # ── Initial positions YAML ───────────────────────────────────────────────────────────
     initial_positions_file = _resolve_config_path(
         driver_config_root,
         initial_positions_override,
         f"initial_positions_{hand_side}.yaml",
+    )
+    vitai_config_file = _resolve_config_path(
+        driver_config_root, vitai_config_override, "vitai_sensor.yaml"
     )
     # ── Controller YAML (template → resolved temp file) ──────────────────────
     controllers_file = _load_controllers(
@@ -182,10 +176,6 @@ def launch_setup(context: LaunchContext):
         rviz_config_path = os.path.join(
             get_package_share_directory(description_package), "rviz", "revo3_hand.rviz"
         )
-    robot_description_topic = (
-        f"/{namespace}/robot_description" if namespace else "/robot_description"
-    )
-    rviz_config_path = _patch_rviz_config(rviz_config_path, robot_description_topic)
 
     # ── Nodes ────────────────────────────────────────────────────────────────
     control_node = Node(
@@ -210,6 +200,7 @@ def launch_setup(context: LaunchContext):
         package="rviz2",
         executable="rviz2",
         name="rviz2",
+        namespace=namespace,
         output="log",
         arguments=["-d", rviz_config_path],
         condition=IfCondition(LaunchConfiguration("launch_rviz")),
@@ -219,7 +210,7 @@ def launch_setup(context: LaunchContext):
         args = [name]
         if inactive:
             args.append("--inactive")
-        args.extend(["-c", cm_name])
+        args.extend(["-c", cm_name, "--service-call-timeout", "60"])
         return Node(
             package="controller_manager",
             executable="spawner",
@@ -227,6 +218,28 @@ def launch_setup(context: LaunchContext):
             arguments=args,
             output="both",
         )
+
+    touch_summary_spawner = []
+    if if_sim.lower() != "true":
+        # Single-hand launch creates the acquisition node directly (no launch include).
+        # The dual-hand parent includes vitai_sensor.launch.py once and disables it here.
+        if context.perform_substitution(
+            LaunchConfiguration("launch_vision_node")
+        ).lower() == "true":
+            touch_summary_spawner.append(Node(
+                package="revo3_driver",
+                executable="vitai_sensor_node",
+                name="vitai_sensor",
+                # ROS status/errors stay on screen; SDK/libjpeg stderr remains
+                # in a separate launch log, without repetitive console output.
+                additional_env={"RCUTILS_LOGGING_USE_STDOUT": "1"},
+                output={"stdout": ["screen", "log"], "stderr": "own_log"},
+                parameters=[vitai_config_file],
+            ))
+        if touch_mode in ("summary", "both"):
+            touch_summary_spawner.append(
+                TimerAction(period=3.0, actions=[make_spawner("revo3_touch_summary")])
+            )
 
     return [
         control_node,
@@ -236,11 +249,16 @@ def launch_setup(context: LaunchContext):
         TimerAction(period=1.5, actions=[make_spawner("joint_forward_mit_controller")]),
         TimerAction(period=2.0, actions=[make_spawner("joint_forward_pos_controller", inactive=True)]),
         TimerAction(period=2.5, actions=[make_spawner("joint_traj_pos_controller", inactive=True)]),
+        *touch_summary_spawner,
     ]
 
 
 def generate_launch_description():
     args = [
+        DeclareLaunchArgument(
+            "launch_vision_node", default_value="true", choices=["true", "false"],
+            description="Launch shared vision node; dual-hand parent owns this node.",
+        ),
         DeclareLaunchArgument(
             "description_package",
             default_value="revo3_description",
@@ -257,13 +275,21 @@ def generate_launch_description():
             default_value="",
             description=(
                 "Absolute path or filename (relative to revo3_driver/config) of the "
-                "Modbus protocol YAML. Empty → auto-selected from hand_side."
+                "Transport protocol YAML. Empty → auto-selected from hand_side."
             ),
         ),
         DeclareLaunchArgument(
             "controllers_file",
             default_value="",
             description="Controller YAML template override. Empty → revo3_controllers.yaml.",
+        ),
+        DeclareLaunchArgument(
+            "vitai_config_file",
+            default_value="",
+            description=(
+                "Absolute path or filename (relative to revo3_driver/config) of the "
+                "ViTai sensor YAML. Empty uses vitai_sensor.yaml from the installed package."
+            ),
         ),
         DeclareLaunchArgument(
             "use_namespace",

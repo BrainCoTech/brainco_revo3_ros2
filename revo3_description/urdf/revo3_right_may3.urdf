@@ -663,7 +663,7 @@
     <child
       link="right_index_MPR_Link" />
     <axis
-      xyz="0.99836 -0.057297 0" />
+      xyz="-0.99836 0.057297 0" />
     <limit
       lower="-0.2618"
       upper="0.2618"
@@ -916,7 +916,7 @@
     <child
       link="right_middle_MPR_Link" />
     <axis
-      xyz="0.99982 -0.019105 0" />
+      xyz="-0.99982 0.019105 0" />
     <limit
       lower="-0.2618"
       upper="0.2618"
@@ -1169,7 +1169,7 @@
     <child
       link="right_ring_MPR_Link" />
     <axis
-      xyz="0.99982 0.019105 0" />
+      xyz="-0.99982 -0.019105 0" />
     <limit
       lower="-0.2618"
       upper="0.2618"
@@ -1422,7 +1422,7 @@
     <child
       link="right_little_MPR_Link" />
     <axis
-      xyz="0.99836 0.057297 0" />
+      xyz="-0.99836 -0.057297 0" />
     <limit
       lower="-0.2618"
       upper="0.2618"

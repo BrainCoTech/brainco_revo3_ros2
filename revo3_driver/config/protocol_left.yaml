@@ -1,0 +1,44 @@
+# Revo3 left-hand transport configuration.
+# protocol: auto | modbus | canfd
+hardware:
+  protocol: modbus
+  slave_id: 126
+  log_level: info
+  port: /dev/revo3_hand_left
+  # CAN FD nominal/arbitration bitrate; retained because the current SDK
+  # discovery API does not yet accept it as a separate input.
+  baudrate: 5000000
+  # Modbus RTU bitrate on RS-485, or CAN FD data-phase bitrate.
+  data_baudrate: 5000000
+  auto_detect: false
+  auto_detect_quick: true
+
+  # ROS <-> SDK sign for little/ring/middle/index MPR joints only; must be +1 or -1.
+  mpr_joint_sign: 1
+
+  # Strict read-only validation. The xacro passes expected_hand_side from hand_side.
+  # Activation always requires a healthy snapshot within three attempts.
+  # Position/current limits are read from the connected device's DeviceConfig.
+  require_command_limits: true
+  # Sole driver-side MIT velocity limit in rpm; SDK/firmware limits are independent.
+  # Commands beyond this YAML limit are saturated with a warning.
+  # This does not limit how quickly position targets themselves change.
+  max_command_velocity_rpm: 1000.0
+  clamp_velocity_commands: true
+  # false: log confirmed runtime HealthSnapshot faults without forcing on_error.
+  # Running bit (0x0800) and Unknown safety state alone are not confirmed faults.
+  # Startup health checks and SDK/command failures still apply.
+  fail_on_runtime_health_fault: false
+
+  # ServoSession follows hardware activation; the internal watchdog is fixed at 100 ms.
+  # The sole SDK I/O worker sends the latest command and reads one coherent motor
+  # snapshot on this base period. ros2_control read/write never call the SDK.
+  motor_io_rate_hz: 200.0
+  
+  # Hardware touch capability is detected from SDK DeviceInfo at runtime.
+  # disable: no touch I/O; summary: scalars; raw: full frames; both: both outputs.
+  touch_mode: raw
+  # false: invalid/unavailable touch layout or setup disables touch; motors may continue.
+  # true: touch setup is mandatory and failure stops hardware configure.
+  touch_required: false  # Touch is optional; if the device has no touch module, the driver will still work.
+  touch_publish_rate_hz: 20.0

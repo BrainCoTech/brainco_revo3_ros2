@@ -3,8 +3,10 @@
 
   <!-- ── Helper: declare a single Revo3 hand joint with MIT interfaces ── -->
   <!--
-    command_interfaces: position, velocity, effort (torque_ff), kp, kd
-    state_interfaces:   position, velocity, current (A), motor_state
+    command_interfaces: position, velocity, effort, kp, kd
+      effort is retained for controller compatibility but carries SDK MIT
+      feed-forward current in mA; it is not mechanical torque in Nm.
+    state_interfaces: position, velocity, current (A), motor_state
 
     initial_position : starting value (rad) injected into the position
                         state_interface for sim (mock_components only).
@@ -28,9 +30,23 @@
     </joint>
   </xacro:macro>
 
+  <!-- Resource suffix N is the SDK public module_id N (0..10), independent of
+       TouchLayout.modules array order. Sparse topologies leave unused IDs NaN.
+       force_z is the sum of calibrated mt_*/mx_* point-array samples, in mN. -->
+  <xacro:macro name="revo3-touch-sensor" params="sensor_name module_id">
+    <sensor name="${sensor_name}">
+      <!-- Internal binding metadata; this is not an exported state interface. -->
+      <param name="module_id">${module_id}</param>
+      <state_interface name="sample_state"/>
+      <state_interface name="force_z"/>
+      <state_interface name="sensor_fault_code"/>
+      <state_interface name="frame_sequence"/>
+    </sensor>
+  </xacro:macro>
+
   <!-- ── Helper: read optional param from config dict ── -->
   <xacro:macro name="revo3-optional-param" params="config key">
-    <xacro:if value="${key in config and config[key] != ''}">
+    <xacro:if value="${key in config}">
       <param name="${key}">${config[key]}</param>
     </xacro:if>
   </xacro:macro>
@@ -40,7 +56,7 @@
        params:
          name                 – ros2_control system name (e.g. revo3_right_system)
          hand_side            – prefix: "right" or "left"
-         protocol_config_file – path to protocol_modbus_{right|left}.yaml
+         protocol_config_file – path to protocol_{right|left}.yaml
          if_sim               – true → use mock_components/GenericSystem
        ════════════════════════════════════════════════════════════════════ -->
   <xacro:macro
@@ -64,12 +80,31 @@
           <plugin>revo3_driver/Revo3HandHardware</plugin>
           <param name="slave_id">${hardware_config['slave_id']}</param>
           <param name="log_level">${hardware_config['log_level']}</param>
+          <!-- Safety against swapped ports: on_configure() compares this value with
+               SDK DeviceInfo.hand_side. hand_side also remains the ROS joint prefix. -->
+          <param name="expected_hand_side">${hand_side}</param>
+          <param name="mpr_joint_sign">${hardware_config['mpr_joint_sign']}</param>
+          <xacro:revo3-optional-param config="${hardware_config}" key="require_command_limits" />
+          <param name="max_command_velocity_rpm">${hardware_config['max_command_velocity_rpm']}</param>
+          <xacro:revo3-optional-param config="${hardware_config}" key="clamp_velocity_commands" />
+          <xacro:revo3-optional-param config="${hardware_config}" key="fail_on_runtime_health_fault" />
+          <xacro:revo3-optional-param config="${hardware_config}" key="protocol" />
           <xacro:revo3-optional-param config="${hardware_config}" key="port" />
           <xacro:revo3-optional-param config="${hardware_config}" key="baudrate" />
+          <xacro:revo3-optional-param config="${hardware_config}" key="data_baudrate" />
           <xacro:revo3-optional-param config="${hardware_config}" key="auto_detect" />
           <xacro:revo3-optional-param config="${hardware_config}" key="auto_detect_quick" />
           <xacro:revo3-optional-param config="${hardware_config}" key="auto_detect_port" />
-          <xacro:revo3-optional-param config="${hardware_config}" key="read_decimation" />
+          <!-- One active-state worker owns the SDK transport. read/write exchange
+               only coherent latest-value buffers with that 200 Hz scheduler. -->
+          <xacro:revo3-optional-param config="${hardware_config}" key="motor_io_rate_hz" />
+          <!-- Touch capability is detected from SDK DeviceInfo.device_type at runtime. -->
+          <xacro:revo3-optional-param config="${hardware_config}" key="touch_mode" />
+          <xacro:revo3-optional-param config="${hardware_config}" key="touch_required" />
+          <xacro:revo3-optional-param config="${hardware_config}" key="touch_publish_rate_hz" />
+          <!-- Optional self-describing frame topic name; the publisher is created only
+               when touch_mode is raw or both. -->
+          <xacro:revo3-optional-param config="${hardware_config}" key="touch_frame_topic" />
         </xacro:unless>
       </hardware>
 
@@ -79,7 +114,7 @@
              4-7  : ring            – MPR(Abd) / MCP / PIP / DIP
              8-11 : middle          – MPR(Abd) / MCP / PIP / DIP
             12-15 : index           – MPR(Abd) / MCP / PIP / DIP
-            16-20 : thumb           – MCP / PIP / DIP / CMP(Abd) / CMR
+            16-20 : SDK: CMC Rotation / MCP / IP / CMC Abd / CMC Flex; ROS names are retained for compatibility
 
            URDF joint naming used (from revo3_description):
              Non-thumb fingers: {prefix}_{finger}_MPR_joint  (revolute abduction)
@@ -124,6 +159,22 @@
       <xacro:revo3-hw-joint joint_name="${hand_prefix}_thumb_CMP_joint" if_sim="${if_sim}" initial_position="${initial_pos.get(hand_prefix + '_thumb_CMP_joint', 0.0)}"/>
       <xacro:revo3-hw-joint joint_name="${hand_prefix}_thumb_CMR_joint" if_sim="${if_sim}" initial_position="${initial_pos.get(hand_prefix + '_thumb_CMR_joint', 0.0)}"/>
 
+      <!-- ros2_control resources are static, so real hardware always declares all
+           public touch slots. Non-touch models are detected at configure time and
+           leave these values NaN without issuing any touch SDK transaction. -->
+      <xacro:unless value="${if_sim}">
+        <xacro:revo3-touch-sensor sensor_name="${hand_prefix}_touch_module_0" module_id="0"/>
+        <xacro:revo3-touch-sensor sensor_name="${hand_prefix}_touch_module_1" module_id="1"/>
+        <xacro:revo3-touch-sensor sensor_name="${hand_prefix}_touch_module_2" module_id="2"/>
+        <xacro:revo3-touch-sensor sensor_name="${hand_prefix}_touch_module_3" module_id="3"/>
+        <xacro:revo3-touch-sensor sensor_name="${hand_prefix}_touch_module_4" module_id="4"/>
+        <xacro:revo3-touch-sensor sensor_name="${hand_prefix}_touch_module_5" module_id="5"/>
+        <xacro:revo3-touch-sensor sensor_name="${hand_prefix}_touch_module_6" module_id="6"/>
+        <xacro:revo3-touch-sensor sensor_name="${hand_prefix}_touch_module_7" module_id="7"/>
+        <xacro:revo3-touch-sensor sensor_name="${hand_prefix}_touch_module_8" module_id="8"/>
+        <xacro:revo3-touch-sensor sensor_name="${hand_prefix}_touch_module_9" module_id="9"/>
+        <xacro:revo3-touch-sensor sensor_name="${hand_prefix}_touch_module_10" module_id="10"/>
+      </xacro:unless>
     </ros2_control>
   </xacro:macro>
 </robot>

@@ -39,31 +39,31 @@ check_config_ports() {
   local pkg_root cfg_left cfg_right
   pkg_root="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-  cfg_left="${pkg_root}/config/protocol_modbus_left.yaml"
-  cfg_right="${pkg_root}/config/protocol_modbus_right.yaml"
+  cfg_left="${pkg_root}/config/protocol_left.yaml"
+  cfg_right="${pkg_root}/config/protocol_right.yaml"
 
   if [[ -f "${cfg_left}" ]]; then
     if grep -q "port: /dev/revo3_hand_left" "${cfg_left}" 2>/dev/null; then
-      pass "protocol_modbus_left.yaml uses /dev/revo3_hand_left"
+      pass "protocol_left.yaml uses /dev/revo3_hand_left"
     else
       local current
       current="$(grep -oP 'port:\s*\K.*' "${cfg_left}" 2>/dev/null || echo "?")"
-      fail "protocol_modbus_left.yaml port=${current} (expected /dev/revo3_hand_left)"
+      fail "protocol_left.yaml port=${current} (expected /dev/revo3_hand_left)"
     fi
   else
-    info "protocol_modbus_left.yaml not found"
+    info "protocol_left.yaml not found"
   fi
 
   if [[ -f "${cfg_right}" ]]; then
     if grep -q "port: /dev/revo3_hand_right" "${cfg_right}" 2>/dev/null; then
-      pass "protocol_modbus_right.yaml uses /dev/revo3_hand_right"
+      pass "protocol_right.yaml uses /dev/revo3_hand_right"
     else
       local current
       current="$(grep -oP 'port:\s*\K.*' "${cfg_right}" 2>/dev/null || echo "?")"
-      fail "protocol_modbus_right.yaml port=${current} (expected /dev/revo3_hand_right)"
+      fail "protocol_right.yaml port=${current} (expected /dev/revo3_hand_right)"
     fi
   else
-    info "protocol_modbus_right.yaml not found"
+    info "protocol_right.yaml not found"
   fi
 }
 
