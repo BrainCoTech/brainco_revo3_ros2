@@ -1,4 +1,30 @@
-scripts/bc_revo3_sdk_*.zip
-setup/bin/
+# Python bytecode and tool caches
 __pycache__/
-*.pyc
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Local editor files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Local build and runtime output
+/build/
+/install/
+/log/
+compile_commands.json
+*.log
+core
+core.*
+
+# Temporary backups and manually created package archives
+*.bak
+/*.zip
+scripts/bc_revo3_sdk_*.zip

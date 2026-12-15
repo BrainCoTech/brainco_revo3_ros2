@@ -2,7 +2,7 @@
 
 与 `revo2_driver/setup/` 对齐：发现 → bootstrap → udev → 检查。
 
-本目录包含 Revo3 Modbus 串口发现、udev 绑定和检查脚本。
+**包级文档**：[../doc/revo3_bimanual_modbus_serial_setup.md](../doc/revo3_bimanual_modbus_serial_setup.md)
 
 ---
 
@@ -11,13 +11,12 @@
 ```bash
 cd <workspace>/src/brainco_revo3_ros2/revo3_driver
 
-bash scripts/download_sdk.sh          # 可选：刷新随仓 SDK
 cd setup
-bash bootstrap_revo3.sh               # 默认 auto（缺二进制会自动 build_detect）
+bash bootstrap_revo3.sh               # 默认 auto（SDK-free，pyserial 探测，无需编译）
 bash check_revo3_setup.sh
 ```
 
-日常 launch 跑手仍需 `colcon build revo3_driver`；**串口 bootstrap 与 colcon 无关**（探测工具由 `setup/CMakeLists.txt` 独立编译）。
+日常 launch 跑手仍需 `colcon build revo3_driver` + Stark SDK（`scripts/download_sdk.sh`）；**串口 bootstrap 与 colcon / SDK 无关**（探测由纯 Python `detect_revo3_ports.py` 直发 Modbus 完成）。
 
 ---
 
@@ -27,11 +26,8 @@ bash check_revo3_setup.sh
 |------|------|
 | `discover_revo3_serial.sh` | 列 tty + USB 拓扑 |
 | `bootstrap_revo3.sh` | 一键 udev 绑定（默认 auto；`--manual` 交互） |
-| `detect_revo3_ports_auto.sh` | SDK 扫 126/127（bootstrap 默认内部调用） |
-| `build_detect_revo3_ports.sh` | 独立编译探测工具（不经过 colcon） |
-| `setup/CMakeLists.txt` | 探测工具专用 CMake |
-| `setup/src/detect_revo3_ports.cpp` | 探测工具源码（使用 `auto_detect_modbus_revo3`） |
-| `setup/bin/detect_revo3_ports` | 编译产物（gitignore） |
+| `detect_revo3_ports_auto.sh` | 调 Python 探测器扫 126/127（bootstrap 默认内部调用） |
+| `detect_revo3_ports.py` | SDK-free 探测器（pyserial 直发 Modbus RTU；5 Mbps；依赖 `python3-serial`） |
 | `setup_revo3_udev_rules.sh` | 写 udev（sudo） |
 | `check_revo3_setup.sh` | 检查 `/dev/revo3_hand_*` 和 protocol config |
 
@@ -41,7 +37,9 @@ bash check_revo3_setup.sh
 
 | 项 | Revo2 | Revo3 |
 |----|-------|-------|
-| SDK 探测函数 | `auto_detect_modbus_revo2` | `auto_detect_modbus_revo3` |
+| 探测方式 | 纯 Python（pyserial Modbus） | 纯 Python（pyserial Modbus） |
+| 波特率 | 460800 | 5000000（5 Mbps） |
+| 扫描端口 | `ttyCH34*` / `ttyACM*` / `ttyUSB*` | `ttyCH34*` / `ttyACM*` / `ttyUSB*`（CH34 优先） |
 | Symlink | `/dev/revo2_hand_left/right` | `/dev/revo3_hand_left/right` |
 | Udev 规则文件 | `99-revo2-hands.rules` | `99-revo3-hands.rules` |
 | Slave ID | 126=left, 127=right | 126=left, 127=right（相同） |
@@ -51,8 +49,8 @@ bash check_revo3_setup.sh
 
 ## 注意
 
-- 默认 auto 会先编译/调用 `detect_revo3_ports`（需先 `bash ../scripts/download_sdk.sh`）；失败可用 `--manual`
-- bootstrap 只写 udev，**不会**改 yaml；默认 yaml 使用 `auto_detect: true`，无需 udev 也可启动。若改成固定串口模式，请确认 yaml 中：
+- 默认 auto 调用 SDK-free 的 `detect_revo3_ports.py`（需 `python3-serial`）；失败可用 `--manual`
+- bootstrap 只写 udev，**不会**改 yaml；日常 launch 请确认 yaml 中：
   - `port: /dev/revo3_hand_left` / `/dev/revo3_hand_right`
   - `auto_detect: false`
 - 若 `ls -l /dev/revo3_hand_*` 两个别名指向同一 tty，重跑 `bash bootstrap_revo3.sh`（udev 脚本会自动 fallback 到 exact 模式）
