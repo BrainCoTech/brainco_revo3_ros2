@@ -44,7 +44,7 @@ from vision_touch_routing import resolve_devices
 # SDK 产品 -> (独立开关、话题后缀、消息转换类型)。关闭后不建发布器、不请求产品。
 PRODUCTS = {
     "RAW_IMG": ("publish_raw_image", "raw_image", "compressed_jpeg"),
-    # DEPTH_MAP is the ViTai SDK enum name. 
+    # DEPTH_MAP is the ViTai SDK enum name.
     "DEPTH_MAP": ("publish_depth_image", "depth_image", "image_32fc1"),
     # Three 2D marker products are collected independently according to the
     # existing switches, but published together as one PointCloud2 on /markers.

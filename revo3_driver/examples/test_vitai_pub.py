@@ -81,7 +81,7 @@ class VtPublisherNode(Node):
         except self.sdk_error as e:
             self.get_logger().error(f"Error collecting sensor data: {e}, suggestion: {getattr(e, 'suggestion', '')}")
             return
-        
+
         raw_frame = data[self.data_types.RAW_IMG]
         warped_frame = data[self.data_types.WARPED_IMG]
         depth_map = data[self.data_types.DEPTH_MAP]
@@ -97,8 +97,8 @@ class VtPublisherNode(Node):
         self.publish_marker(self.origin_markers_pub, origin_markers)
         self.publish_marker(self.markers_pub, current_markers)
         self.publish_msg(self.slip_state_pub, slip_state.name)
-        self.publish_vector(self.vector_pub, xyz_vector) 
-            
+        self.publish_vector(self.vector_pub, xyz_vector)
+
     def publish_image(self, pub, image, encoding):
         if image is None:
             return
@@ -111,20 +111,20 @@ class VtPublisherNode(Node):
         """发布 marker 点云数据 (N, 2) -> PointCloud"""
         if markers is None:
             return
-            
+
         msg = PointCloud()
         msg.header.stamp = self.get_clock().now().to_msg()
         msg.header.frame_id = "vitai_sensor"
-        
+
         markers = markers.reshape(-1, 2)
-        
+
         for i in range(len(markers)):
             p = Point32()
             p.x = float(markers[i, 0])
             p.y = float(markers[i, 1])
             p.z = 0.0
             msg.points.append(p)
-        
+
         pub.publish(msg)
 
     def publish_vector(self, pub, vector):

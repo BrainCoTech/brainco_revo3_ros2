@@ -34,7 +34,7 @@ hardware:
   # The sole SDK I/O worker sends the latest command and reads one coherent motor
   # snapshot on this base period. ros2_control read/write never call the SDK.
   motor_io_rate_hz: 200.0
-  
+
   # Hardware touch capability is detected from SDK DeviceInfo at runtime.
   # disable: no touch I/O; summary: scalars; raw: full frames; both: both outputs.
   touch_mode: raw

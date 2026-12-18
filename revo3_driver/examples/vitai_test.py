@@ -63,7 +63,7 @@ if __name__ == "__main__":
 
     # 打印目前链接的所有传感器信息
     print('finder.get_devices()', finder.get_devices())
-    
+
     # 打印目前链接的传感器数量
     print('finder.count()', finder.count())
 

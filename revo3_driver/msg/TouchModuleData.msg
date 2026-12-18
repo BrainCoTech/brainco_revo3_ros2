@@ -26,4 +26,3 @@ uint16 point_count
 uint8 sample_state
 
 uint16[] points
-
