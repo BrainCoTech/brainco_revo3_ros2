@@ -182,7 +182,7 @@ per-hand default) and `update_rate` (default `200` Hz for controller_manager).
 The SDK worker rate is configured separately as `motor_io_rate_hz` in the protocol
 YAML. See the [Chinese launch reference](README_CN.md#单手-launch-参数参考) for all arguments.
 
-Migration details are recorded in [changelog.rst](changelog.rst).
+Migration details are recorded in [CHANGELOG.rst](CHANGELOG.rst).
 
 ## License
 

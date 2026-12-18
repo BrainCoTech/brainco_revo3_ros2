@@ -11,6 +11,11 @@
   <maintainer email="dev@brainco.cn">BrainCo</maintainer>
   <license>Apache-2.0</license>
 
+  <url type="website">https://www.brainco-hz.com/docs/revolimb-hand/</url>
+  <url type="repository">https://github.com/BrainCoTech/brainco_revo3_ros2</url>
+  <url type="bugtracker">https://github.com/BrainCoTech/brainco_revo3_ros2/issues</url>
+  <author email="dev@brainco.cn">BrainCo</author>
+
   <buildtool_depend>ament_cmake</buildtool_depend>
   <buildtool_depend>ament_cmake_ros</buildtool_depend>
   <buildtool_depend>rosidl_default_generators</buildtool_depend>
@@ -44,12 +49,6 @@
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>
 
-  <member_of_group>rosidl_interface_packages</member_of_group>
-
-  <url type="website">https://www.brainco-hz.com/docs/revolimb-hand/</url>
-  <url type="repository">https://github.com/BrainCoTech/brainco_revo3_ros2</url>
-  <url type="bugtracker">https://github.com/BrainCoTech/brainco_revo3_ros2/issues</url>
-  <author email="dev@brainco.cn">BrainCo</author>
   <depend>controller_manager</depend>
   <depend>launch</depend>
   <depend>launch_ros</depend>
@@ -60,6 +59,8 @@
   <exec_depend>revo3_description</exec_depend>
   <exec_depend>revo3_mit_controller</exec_depend>
   <exec_depend>rviz2</exec_depend>
+
+  <member_of_group>rosidl_interface_packages</member_of_group>
 
   <export>
     <build_type>ament_cmake</build_type>
