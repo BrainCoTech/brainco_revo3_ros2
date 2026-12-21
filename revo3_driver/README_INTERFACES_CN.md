@@ -109,16 +109,16 @@ SDK 2.0 当前不公开 `MotorOperatingState` 或 `MotorFaultCode` 枚举。驱�
 
 驱动固定导出 11 个 sensor 资源，名称为 `<side>_touch_module_0` 到 `<side>_touch_module_10`；资源名末尾的数字就是 SDK 2.0 的公开 `module_id`，不是 `TouchLayout.modules` 的数组下标。驱动按 `module_id` 将布局和帧样本写入对应资源，因此组合拓扑即使采用紧凑数组和稀疏 ID，`touch_module_N` 仍始终表示 `module_id == N`。未安装的模组 ID 对应状态保持 `NaN`。
 
-公开映射固定为：`0` 是手掌；`1/3/5/7/9` 是拇指到小指的指尖；`2/4/6/8/10` 是拇指到小指的指腹。当前 Ultra VisionTouch 主链路只提供 MT 手掌和指腹，因此实际有效资源为 `0/2/4/6/8/10`，其余资源保持 `NaN`。读取 `DynamicJointState` 时必须用同一下标的 `joint_names[i]` 与 `interface_values[i]` 配对；消息内数组的排列顺序本身不承载模组含义。
+模组位置以 SDK 返回的 `region` 和 `region_index` 为准，状态资源按 `module_id` 对应。例如，若 Ultra VisionTouch 主链路返回手掌 `0` 和指腹 `2/4/6/8/10`，则只更新这六个槽位，其余槽位保持 `NaN`。读取 `DynamicJointState` 时必须用同一下标的 `joint_names[i]` 与 `interface_values[i]` 配对；消息内数组的排列顺序本身不承载模组含义。
 
 | Interface | 单位/含义 |
 | --- | --- |
 | `sample_state` | `TouchSampleState` 原始枚举值；仅等于 `1`（`kValid`）时使用本帧测量值 |
-| `force_z` | 驱动对 `mt_*` / `mx_*` 模组本帧全部校准力 `points` 求和得到的法向力，mN |
+| `force_z` | 驱动对点阵模组本帧全部校准力 `points` 求和得到的法向力，mN |
 | `sensor_fault_code` | SDK 返回的传感器原始故障码；驱动不屏蔽故障 |
 | `frame_sequence` | 最近触觉帧序号；以 `double` 承载，仅用于新旧帧判断 |
 
-某个通道未被布局/当前帧提供、样本无效或触觉尚未产生数据时，对应测量值为 `NaN`，不会伪装成零。驱动在配置阶段内部固定 MT 为点阵输出、MT/MX 为校准力输出，不向算法暴露 Legacy 或 ADC 模式选择。`force_z` 只从 MT/MX 点阵生成，也不会套用到 HP/Vitai 通道。controller 可在 `state_interface_configuration()` 中直接申请诸如 `right_touch_module_0/force_z` 的接口，由 Resource Manager 统一提供；无需订阅 ROS Topic。state interface 是只读状态资源，不会与命令接口一样形成独占控制权。
+某个通道未被布局/当前帧提供、样本无效或触觉尚未产生数据时，对应测量值为 `NaN`，不会伪装成零。驱动在配置阶段对支持读取模式切换的设备启用点阵输出，并逐模组设置和验证校准力输出，不向算法暴露 Legacy 或 ADC 模式选择。`force_z` 只从有效的校准力点阵生成，也不会套用到 HP/Vitai 通道。controller 可在 `state_interface_configuration()` 中直接申请诸如 `right_touch_module_0/force_z` 的接口，由 Resource Manager 统一提供；无需订阅 ROS Topic。state interface 是只读状态资源，不会与命令接口一样形成独占控制权。
 
 实体模式自动启动 `revo3_driver/TouchSummaryBroadcaster`：`revo3_touch_summary` 显式申请 11 个 sensor 资源和上述接口，并发布独立的 `revo3_touch_summary/dynamic_joint_states`。该广播器只创建 `dynamic_joint_states`，不再产生空的 `joint_states`。这里 `joints` 参数只是资源名前缀，不要求资源必须是 URDF 运动关节。现有 `revo3_joint_state` 也改为显式申请 21 个关节资源，避免默认 `ALL` 把触觉摘要混入关节诊断 Topic。
 
@@ -126,7 +126,7 @@ SDK 2.0 当前不公开 `MotorOperatingState` 或 `MotorFaultCode` 枚举。驱�
 
 完整点阵及其解码元数据是变长高维数据，不适合为了 broadcaster 展开成大量固定 `double` state interface。当前由 `Revo3TouchPipeline` 内部的独立发布线程发布自定义消息；采集与发布之间采用有界 SPSC 队列，队列满时丢弃原始发布帧但仍更新低维状态，避免积压造成延迟；发布不发生在 ros2_control 的 `read()` 控制路径内。若改成自定义 broadcaster，就必须额外引入绕过 Resource Manager 的进程内共享通道，复杂度和生命周期风险更高，并没有比当前实现更干净。
 
-合并后的 `TouchFrame` 中，`modules`、`points` 和 `signals` 保留可变长数组：实际长度由 SDK 布局和帧解析校验，可变长表达也能兼容不同 MT/MX 布局。设备身份以及每个模组的 `layout_id`、`signals`、`point_count` 随帧重复，使单独录制的一帧也能解码；区域分组可从各模组的 `region` 和 `module_id` 推导，因此不重复发送。当前实现仍在 `on_configure()` 缓存拓扑；若运行中的帧与缓存布局不一致，该帧会被丢弃并要求重新配置硬件。逐帧携带布局元数据只是为今后支持运行时切换拓扑保留安全的数据契约，目前不代表驱动会自动刷新拓扑。当前 ROS 消息的 `signals` 只发布 `TouchPoint`。Legacy 区域合力以及 HP 的三轴力、二维力矩、标量合力、模组状态和传感器状态不进入驱动自有消息。
+合并后的 `TouchFrame` 中，`modules`、`points` 和 `signals` 保留可变长数组：实际长度由 SDK 布局和帧解析校验，可变长表达也能兼容不同点阵布局。设备身份以及每个模组的 `layout_id`、`signals`、`point_count` 随帧重复，使单独录制的一帧也能解码；区域分组可从各模组的 `region` 和 `module_id` 推导，因此不重复发送。当前实现仍在 `on_configure()` 缓存拓扑；若运行中的帧与缓存布局不一致，该帧会被丢弃并要求重新配置硬件。逐帧携带布局元数据只是为今后支持运行时切换拓扑保留安全的数据契约，目前不代表驱动会自动刷新拓扑。当前 ROS 消息的 `signals` 只发布 `TouchPoint`。Legacy 区域合力以及 HP 的三轴力、二维力矩、标量合力、模组状态和传感器状态不进入驱动自有消息。
 
 ### Topic 与 QoS
 
@@ -139,8 +139,8 @@ Humble 仿真模式使用 `mock_components/GenericSystem`；实测它不会导�
 读取数据时应遵循以下约束：
 
 - 从 `TouchFrame.modules[].module_id` 获取公开模组 ID。该 ID 可能稀疏，不等于 `modules` 数组下标。
-- SDK 的 `TouchTopology` 是私有实现；驱动使用公开的 `layout_id` 前缀和 `signals` 判断模组类型，只接受带点阵的 `mt_*` / `mx_*`。
-- Ultra VisionTouch 主链路必须是手掌 `0` 和指腹 `2/4/6/8/10`；独立视触觉指尖不进入该 Topic。
+- 驱动要求模组的 `signals` 包含 `TouchPoint` 且 `point_count > 0`。SDK 自动生成的 `layout_id` 仅用于标识布局和检查帧一致性，不限制名称或前缀。
+- Ultra VisionTouch 主链路使用 SDK 返回的模组数量、编号和区域映射。独立视触觉指尖通过单独通道提供数据。
 - `Revo3Api` 适配层仍完整保留 SDK 定义的 Legacy 区域合力以及 HP 的三维力、二维力矩和标量合力；筛选发生在 ROS pipeline 的消息转换边界，当前 Topic 不发布这些字段。
 - 先检查 `TouchModuleData.sample_state == SAMPLE_VALID`，再读取对应通道。
 - `sample_state == SAMPLE_VALID` 时，`points.size()` 必须等于 `point_count`；驱动会拒绝发布长度不一致的帧。
@@ -194,7 +194,7 @@ SDK 通信错误、非法命令等其他错误路径仍可能触发 `on_error`�
 | `motor_io_rate_hz` | `200.0` | 单一 SDK I/O worker 的电机基准频率；每周期先发送最新有效命令，再读取一帧完整 motor snapshot |
 | `touch_mode` | `summary` | `disable` 停止触觉配置/采集/处理/发布；`summary` 仅汇总；`raw` 仅完整帧；`both` 两者均启用 |
 | `touch_required` | `false` | `true` 表示触觉是必需能力，触觉初始化失败会使硬件配置失败；`false` 表示允许降级为仅电机控制 |
-| `touch_publish_rate_hz` | `20.0` | 共享 I/O worker 中触觉任务的目标频率；它在 motor command 和 motor snapshot 之后执行，不允许高于 `motor_io_rate_hz` |
+| `touch_publish_rate_hz` | `20.0` | 当 `touch_mode=disable` 时忽略此参数。启用触觉时，该参数指定共享 I/O worker 中触觉任务的目标频率；它在 motor command 和 motor snapshot 之后执行，不允许高于 `motor_io_rate_hz` |
 | `touch_frame_topic` | 按系统名生成 | 自描述触觉帧 Topic；左右手配置可分别覆盖 |
 
 > `touch_required=false` 会在触觉布局无效（包括点数为 0）或触觉输出配置失败时关闭触觉并继续电机配置；不会忽略电机状态读取、连接或关节布局错误。
@@ -244,9 +244,9 @@ ROS 命令接口名 `effort` 仅为兼容现有 controller；传给 SDK 的实�
 
 | 能力 | 接口 | 说明 |
 | --- | --- | --- |
-| 布局 | `get_touch_layout`、`set_touch_layout` | 查询布局；驱动只接受带点阵的 MT/MX 布局，覆盖布局只影响当前 SDK 连接的帧解析 |
+| 布局 | `get_touch_layout`、`set_touch_layout` | 查询布局；驱动只接受非空点阵布局，覆盖布局只影响当前 SDK 连接的帧解析 |
 | 快照 | `get_touch_frame` | 读取所有当前启用模组的一帧数据 |
-| 输出配置 | `configure_touch_force_output` | 初始化时设置 MT 点阵读取及 MT/MX 校准力输出，并读回验证 |
+| 输出配置 | `configure_touch_force_output` | 初始化时按设备能力启用点阵读取，逐模组设置并读回验证校准力模式 |
 | 校零 | `tare_touch` | 外部通过 `std_srvs/srv/Trigger` service 触发，成功仅表示 SDK 调用成功 |
 
 对外 API 始终使用布局中的公开 `module_id`。SDK 2.0 的单模组接口虽然把参数命名为 `module_index`，其参数值仍是公开 `module_id`；适配层会先在当前布局中校验，再原样传入，绝不转换成数组下标。接受 `std::optional<uint16_t>` 的接口中，`std::nullopt` 表示 SDK 支持范围内的全部模组。

@@ -32,7 +32,7 @@
 
   <!-- Resource suffix N is the SDK public module_id N (0..10), independent of
        TouchLayout.modules array order. Sparse topologies leave unused IDs NaN.
-       force_z is the sum of calibrated mt_*/mx_* point-array samples, in mN. -->
+       force_z is the sum of calibrated point-array samples, in mN. -->
   <xacro:macro name="revo3-touch-sensor" params="sensor_name module_id">
     <sensor name="${sensor_name}">
       <!-- Internal binding metadata; this is not an exported state interface. -->

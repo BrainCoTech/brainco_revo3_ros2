@@ -24,12 +24,12 @@ from sensor_msgs.msg import CompressedImage
 
 
 EXPECTED_LAYOUTS = {
-    0: ("mt_palm_36", 36, set()),
-    2: ("mt_thumbpad_57", 57, {44, 45, 48, 57}),
-    4: ("mt_fingerpad_52", 52, {11, 43, 52}),
-    6: ("mt_fingerpad_52", 52, {11, 43, 52}),
-    8: ("mt_fingerpad_52", 52, {11, 43, 52}),
-    10: ("mt_fingerpad_52", 52, {11, 43, 52}),
+    0: (36, set()),
+    2: (57, {44, 45, 48, 57}),
+    4: (52, {11, 43, 52}),
+    6: (52, {11, 43, 52}),
+    8: (52, {11, 43, 52}),
+    10: (52, {11, 43, 52}),
 }
 
 
@@ -51,7 +51,7 @@ def load_assets(asset_dir: Path):
         raise ValueError("pixel map does not contain exactly the six main-link modules")
     module_points = {}
     visible_count = 0
-    for module_id, (_, point_count, excluded_numbers) in EXPECTED_LAYOUTS.items():
+    for module_id, (point_count, excluded_numbers) in EXPECTED_LAYOUTS.items():
         positions = raw_modules[str(module_id)]
         if len(positions) != point_count:
             raise ValueError(f"module {module_id} pixel-map length is not {point_count}")
@@ -87,11 +87,11 @@ def decode_frame(frame: TouchFrame, module_points, threshold_mn: float):
             problems.append(f"duplicate module_id={module_id}")
             continue
         seen.add(module_id)
-        layout_id, point_count, _ = expected
-        if module.layout_id != layout_id or int(module.point_count) != point_count:
+        point_count, _ = expected
+        if int(module.point_count) != point_count:
             problems.append(
-                f"module_id={module_id}: expected {layout_id}/{point_count}, "
-                f"got {module.layout_id}/{module.point_count}"
+                f"module_id={module_id}: expected {point_count} points, "
+                f"got {module.point_count}"
             )
             continue
         if int(module.sample_state) != TouchModuleData.SAMPLE_VALID:
