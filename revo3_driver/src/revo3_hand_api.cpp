@@ -14,7 +14,7 @@
 #include <typeinfo>
 #include <vector>
 
-#include <revo3/revo3.hpp>
+#include "touch_output.hpp"
 
 #include "revo3_driver/logger_macros.hpp"
 
@@ -900,40 +900,7 @@ auto Revo3Api::configure_touch_force_output(uint8_t slave_id) -> bool
   {
     auto touch = impl_->hand->touch();
     const auto layout = touch.layout();
-    const auto is_family = [](const auto & module, const char * prefix)
-      {
-        return module.layout_id.rfind(prefix, 0) == 0;
-      };
-
-    // MT can still be left in the deprecated summary mode by older software.
-    // Force PointArray internally so force_z always has point samples to sum.
-    const auto has_mt = std::any_of(
-      layout.modules.begin(), layout.modules.end(),
-      [&is_family](const auto & module) {return is_family(module, "mt_");});
-    if (has_mt)
-    {
-      touch.set_read_mode(revo3::TouchReadMode::PointArray);
-      if (touch.read_mode() != revo3::TouchReadMode::PointArray)
-      {
-        REVO3_LOG_ERROR("Touch device did not remain in point-array mode");
-        return false;
-      }
-    }
-
-    // ADC is a diagnostic representation and is not part of the ROS driver
-    // contract. Configure every MT/MX module by its public, possibly sparse ID.
-    for (const auto & module : layout.modules)
-    {
-      if (!is_family(module, "mt_") && !is_family(module, "mx_")) continue;
-      const auto module_id = static_cast<int>(module.module_id);
-      touch.set_value_mode(revo3::TouchValueMode::Force, module_id);
-      if (touch.value_mode(module_id) != revo3::TouchValueMode::Force)
-      {
-        REVO3_LOG_ERROR(
-          "Touch module_id=%u did not remain in calibrated-force mode", module.module_id);
-        return false;
-      }
-    }
+    configure_point_output(touch, layout);
     return true;
   }
   catch (const std::exception & error)

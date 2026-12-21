@@ -912,16 +912,19 @@ auto Revo3HandHardware::parse_driver_config(const hardware_interface::HardwareIn
     touch_config_.publish_raw_topics = touch_mode == "raw" || touch_mode == "both";
     REVO3_LOG_INFO("Touch mode: %s", touch_mode.c_str());
     touch_config_.required = parse_bool(touch_required_str, "touch_required");
-    touch_config_.publish_rate_hz = std::stod(touch_rate_str);
-    if (!std::isfinite(touch_config_.publish_rate_hz) ||
-      touch_config_.publish_rate_hz <= 0.0 || touch_config_.publish_rate_hz > 1000.0)
+    if (touch_config_.enabled)
     {
-      throw std::invalid_argument("touch_publish_rate_hz must be in (0, 1000]");
-    }
-    if (touch_config_.publish_rate_hz > motor_io_rate_hz_)
-    {
-      throw std::invalid_argument(
-              "touch_publish_rate_hz must not exceed motor_io_rate_hz");
+      touch_config_.publish_rate_hz = std::stod(touch_rate_str);
+      if (!std::isfinite(touch_config_.publish_rate_hz) ||
+        touch_config_.publish_rate_hz <= 0.0 || touch_config_.publish_rate_hz > 1000.0)
+      {
+        throw std::invalid_argument("touch_publish_rate_hz must be in (0, 1000]");
+      }
+      if (touch_config_.publish_rate_hz > motor_io_rate_hz_)
+      {
+        throw std::invalid_argument(
+                "touch_publish_rate_hz must not exceed motor_io_rate_hz");
+      }
     }
   }
   catch (const std::exception & e)
