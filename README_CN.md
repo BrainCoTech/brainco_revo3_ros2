@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README_CN.md)
 
-面向 BrainCo Revo3 21 自由度（DoF）灵巧手的 ROS 2 软件包。本仓库包含基于 Modbus 控制所需的硬件驱动、URDF/xacro 描述，以及 MIT 命令控制器。
+面向 BrainCo Revo3 21 自由度（DoF）灵巧手的 ROS 2 软件包。本仓库包含基于 Modbus / CAN FD 控制所需的硬件驱动、URDF/xacro 描述，以及 MIT 命令控制器。
 
 ## 软件包
 
@@ -19,11 +19,13 @@ brainco_revo3_ros2/
 - Ubuntu 22.04
 - ROS 2 Humble
 - `ros2_control`、`ros2_controllers`、`xacro`、`robot_state_publisher`
-- 硬件模式下需通过 Modbus 串口连接 Revo3 灵巧手
+- 硬件模式下需通过 Modbus 串口或 CAN FD 连接 Revo3 灵巧手
 
 ## SDK
 
-已内置经测试的 BC Revo3 SDK `v1.0.4`（位于 `revo3_driver/vendor/dist`），克隆仓库后可直接编译，无需额外下载 SDK。
+已内置经测试的 BC Revo3 SDK `v2.3.5`（位于 `revo3_driver/vendor/dist`），克隆仓库后可直接编译电机驱动，无需额外下载 C++ SDK。
+可选的 ViTai Python SDK 和传感器模型需另行准备，见
+[驱动说明](revo3_driver/README_CN.md#视触觉vitai启动与关闭)。
 
 如需手动更新 SDK：
 
@@ -66,7 +68,12 @@ ros2 launch revo3_driver revo3_system.launch.py hand_side:=right
 ros2 launch revo3_driver dual_revo3_system.launch.py
 ```
 
-启动硬件前，请先配置串口别名：
+默认协议配置为 `protocol: modbus`、`auto_detect: false`，使用
+`/dev/revo3_hand_left` 和 `/dev/revo3_hand_right`。启动硬件前，请配置这些串口别名，
+或将协议 YAML 中的 `port` 改为实际设备路径；也可显式启用自动发现。
+若需扫描全部端口，同时设置 `auto_detect: true` 和 `auto_detect_quick: false`。
+
+配置串口别名：
 
 ```bash
 cd ~/revo3_ws/src/brainco_revo3_ros2/revo3_driver/setup

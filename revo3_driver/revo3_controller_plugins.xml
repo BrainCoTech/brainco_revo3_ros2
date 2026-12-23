@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<library path="revo3_touch_summary_broadcaster">
+  <class name="revo3_driver/TouchSummaryBroadcaster"
+         type="revo3_driver::TouchSummaryBroadcaster"
+         base_class_type="controller_interface::ControllerInterface">
+    <description>Read-only touch interfaces; publishes DynamicJointState only.</description>
+  </class>
+</library>

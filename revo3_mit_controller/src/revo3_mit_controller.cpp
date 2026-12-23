@@ -143,10 +143,9 @@ public:
     {
       std::lock_guard<std::mutex> lock(command_mutex_);
       std::fill(command_velocity_.begin(), command_velocity_.end(), 0.0);
-      std::fill(command_effort_.begin(), command_effort_.end(), default_effort_);
-      // Keep default stiffness so position-only controllers can still drive MIT hardware.
-      std::fill(command_kp_.begin(), command_kp_.end(), default_kp_);
-      std::fill(command_kd_.begin(), command_kd_.end(), default_kd_);
+      std::fill(command_effort_.begin(), command_effort_.end(), 0.0);
+      std::fill(command_kp_.begin(), command_kp_.end(), 0.0);
+      std::fill(command_kd_.begin(), command_kd_.end(), 0.0);
     }
     write_current_command();
     return CallbackReturn::SUCCESS;
