@@ -195,6 +195,7 @@ SDK 通信错误、非法命令等其他错误路径仍可能触发 `on_error`�
 | `touch_mode` | `summary` | `disable` 停止触觉配置/采集/处理/发布；`summary` 仅汇总；`raw` 仅完整帧；`both` 两者均启用 |
 | `touch_required` | `false` | `true` 表示触觉是必需能力，触觉初始化失败会使硬件配置失败；`false` 表示允许降级为仅电机控制 |
 | `touch_publish_rate_hz` | `20.0` | 共享 I/O worker 中触觉任务的目标频率；它在 motor command 和 motor snapshot 之后执行，不允许高于 `motor_io_rate_hz` |
+| `touch_module_ids` | 空 | 逗号分隔的公开模组 ID，留空时读取整手。按配置顺序向 SDK 请求点阵，ID 必须唯一且在当前布局中存在 |
 | `touch_frame_topic` | 按系统名生成 | 自描述触觉帧 Topic；左右手配置可分别覆盖 |
 
 > `touch_required=false` 会在触觉布局无效（包括点数为 0）或触觉输出配置失败时关闭触觉并继续电机配置；不会忽略电机状态读取、连接或关节布局错误。
@@ -270,9 +271,12 @@ SDK 校零调用可能延迟该周期；服务不轮询校零完成状态，也�
 ### 触觉模式
 
 在左右手 `protocol_*.yaml` 的 `hardware` 下设置 `touch_mode`，可选字符串 `disable`、`summary`、`raw`、`both`。
+
 关闭时写 `touch_mode: disable`，无需引号。
-默认及随包配置为 `summary`。修改后重新启动 launch；不支持运行中动态切换。
+未设置时默认为 `summary`，随包配置使用 `raw`。修改后重新启动 launch；不支持运行中动态切换。
 该配置替代旧的 `touch_publish_raw_topics`，自定义 YAML 也应迁移。
+
+在同一段配置中加入 `touch_module_ids: "1,3,5,7,9"`，可在具备这些模组的 UT2 上只读五个指尖。驱动只向 SDK 请求选中的模组，原始话题按配置顺序发布这些模组，其他已安装模组的状态为 `NotSampled`。省略该参数即可恢复整手采集。指尖的实际点数由设备布局决定。
 `disable` 不执行触觉布局发现、输出模式设置、帧读取、标量计算或发布，也不提供 tare 服务；
 它优先于 `touch_required`，但不影响电机工作或独立 ViTai 节点。
 `summary` 不建立原始帧发布线程和队列数据；`raw` 不计算/复制汇总标量，也不自动加载汇总控制器。

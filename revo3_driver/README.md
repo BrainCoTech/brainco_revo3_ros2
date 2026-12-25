@@ -166,6 +166,8 @@ ros2 topic echo /revo3_right/revo3_joint_state/dynamic_joint_states
 The `revo3_touch_summary` broadcaster starts only in hardware mode with
 `touch_mode: summary` or `both`. The frame includes its layout metadata. See [the interface reference](README_INTERFACES_CN.md) for message definitions, touch services, fault handling, and controller interfaces.
 
+To read only the five fingertips on a UT2 hand, add `touch_module_ids: "1,3,5,7,9"` under `hardware` in the corresponding protocol YAML file. Use unique public IDs from the detected layout. The driver requests only those modules from the SDK and publishes them in the configured order. Other modules report `NotSampled` in the state interfaces. Omit the setting to read the full layout.
+
 To publish the left-hand tactile image from `/revo3_left/touch/frame`:
 
 ```bash

@@ -241,6 +241,10 @@ ros2 launch revo3_driver vitai_viewer.launch.py hand_side:=left
 `launch_vision_node:=false` 当作双手入口的全局开关。系统启动已包含 ViTai 时，
 无需再单独启动 `vitai_sensor.launch.py`。
 
+### 选读触觉模组
+
+默认读取整手。需要只读 UT2 的五个指尖时，在对应的 `config/protocol_left.yaml` 或 `config/protocol_right.yaml` 的 `hardware` 下添加 `touch_module_ids: "1,3,5,7,9"`。使用当前手的公开模组 ID，具体规则见[接口说明](README_INTERFACES_CN.md)。
+
 ### 左手触觉图片
 
 实体左手以 `touch_mode: raw`（默认）或 `both` 发布 `/revo3_left/touch/frame` 后，

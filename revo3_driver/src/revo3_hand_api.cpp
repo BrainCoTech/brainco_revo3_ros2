@@ -841,6 +841,12 @@ auto Revo3Api::set_touch_layout(uint8_t slave_id, const TouchLayout & layout) ->
 
 auto Revo3Api::get_touch_frame(uint8_t slave_id) const -> std::optional<TouchFrame>
 {
+  return get_touch_frame(slave_id, {});
+}
+
+auto Revo3Api::get_touch_frame(
+  uint8_t slave_id, const std::vector<std::uint8_t> & module_ids) const -> std::optional<TouchFrame>
+{
   if (!impl_ || !impl_->matches(slave_id))
   {
     return std::nullopt;
@@ -848,7 +854,8 @@ auto Revo3Api::get_touch_frame(uint8_t slave_id) const -> std::optional<TouchFra
 
   try
   {
-    const auto sdk_frame = impl_->hand->touch().snapshot();
+    const auto touch = impl_->hand->touch();
+    const auto sdk_frame = module_ids.empty() ? touch.snapshot() : touch.snapshot(module_ids);
     TouchFrame result{};
     result.sequence = sdk_frame.sequence;
     result.timestamp = to_driver_timestamp(sdk_frame.timestamp);

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
@@ -133,6 +134,31 @@ std::string trim(std::string value)
   return value;
 }
 
+
+std::vector<std::uint8_t> parse_touch_module_ids(const std::string & value)
+{
+  std::vector<std::uint8_t> ids;
+  if (trim(value).empty()) return ids;
+  std::size_t start = 0;
+  while (true)
+  {
+    const auto comma = value.find(',', start);
+    const auto token = trim(value.substr(start, comma - start));
+    unsigned int id = 0;
+    const auto end = token.data() + token.size();
+    const auto result = std::from_chars(token.data(), end, id);
+    if (result.ec != std::errc{} || result.ptr != end ||
+      id >= Revo3TouchPipeline::kModuleSlotCount ||
+      std::find(ids.begin(), ids.end(), id) != ids.end())
+    {
+      throw std::invalid_argument("touch_module_ids must contain unique IDs from 0 to 10");
+    }
+    ids.push_back(static_cast<std::uint8_t>(id));
+    if (comma == std::string::npos) break;
+    start = comma + 1;
+  }
+  return ids;
+}
 
 HandSide parse_hand_side(const std::string & value)
 {
@@ -268,7 +294,7 @@ public:
 
   auto configure(
     Revo3Api & api, Revo3TouchPipeline & touch_pipeline, std::uint8_t slave_id,
-    double motor_rate_hz, bool touch_available, double touch_rate_hz,
+    double motor_rate_hz, bool touch_available, const Revo3TouchPipeline::Config & touch_config,
     const std::string & hand_side, bool fail_on_runtime_health_fault) -> void
   {
     stop();
@@ -278,7 +304,8 @@ public:
     motor_rate_hz_ = motor_rate_hz;
     touch_available_ = touch_available;
     service_namespace_ = "/revo3_" + hand_side;
-    touch_rate_hz_ = touch_rate_hz;
+    touch_rate_hz_ = touch_config.publish_rate_hz;
+    touch_module_ids_ = touch_config.module_ids;
     fail_on_runtime_health_fault_ = fail_on_runtime_health_fault;
     command_buffer_.reset(MotorCommand{});
     motor_buffer_.reset(MotorSample{});
@@ -668,7 +695,7 @@ private:
         // Touch is deliberately last. The SDK transaction is non-preemptible, so
         // a slow frame can delay the following transport cycle, but never blocks
         // ros2_control read/write or races another SDK call.
-        auto frame = api_->get_touch_frame(slave_id_);
+        auto frame = api_->get_touch_frame(slave_id_, touch_module_ids_);
         if (frame)
         {
           touch_pipeline_->accept_frame(std::move(*frame));
@@ -700,6 +727,7 @@ private:
   bool touch_available_{false};
   bool fail_on_runtime_health_fault_{true};
   double touch_rate_hz_{20.0};
+  std::vector<std::uint8_t> touch_module_ids_;
   LatestValueBuffer<MotorCommand> command_buffer_;
   LatestValueBuffer<MotorSample> motor_buffer_;
   std::atomic<bool> command_path_healthy_{true};
@@ -913,6 +941,7 @@ auto Revo3HandHardware::parse_driver_config(const hardware_interface::HardwareIn
     REVO3_LOG_INFO("Touch mode: %s", touch_mode.c_str());
     touch_config_.required = parse_bool(touch_required_str, "touch_required");
     touch_config_.publish_rate_hz = std::stod(touch_rate_str);
+    touch_config_.module_ids = parse_touch_module_ids(get_param(info, "touch_module_ids"));
     if (!std::isfinite(touch_config_.publish_rate_hz) ||
       touch_config_.publish_rate_hz <= 0.0 || touch_config_.publish_rate_hz > 1000.0)
     {
@@ -1288,7 +1317,7 @@ auto Revo3HandHardware::on_configure(const rclcpp_lifecycle::State & /*prev*/)
 
   io_runtime_->configure(
     *api_, touch_pipeline_, driver_config_.slave_id, motor_io_rate_hz_,
-    touch_pipeline_.available(), touch_config_.publish_rate_hz,
+    touch_pipeline_.available(), touch_config_,
     hand_side_to_string(expected_hand_side_), fail_on_runtime_health_fault_);
 
   REVO3_LOG_INFO(

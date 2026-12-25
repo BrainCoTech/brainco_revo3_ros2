@@ -102,6 +102,7 @@
           <xacro:revo3-optional-param config="${hardware_config}" key="touch_mode" />
           <xacro:revo3-optional-param config="${hardware_config}" key="touch_required" />
           <xacro:revo3-optional-param config="${hardware_config}" key="touch_publish_rate_hz" />
+          <xacro:revo3-optional-param config="${hardware_config}" key="touch_module_ids" />
           <!-- Optional self-describing frame topic name; the publisher is created only
                when touch_mode is raw or both. -->
           <xacro:revo3-optional-param config="${hardware_config}" key="touch_frame_topic" />
