@@ -20,21 +20,17 @@ Key features:
 
 ## Build
 
-BC Revo3 SDK `v2.3.5` is included under `vendor/dist`. The required version is pinned in `scripts/sdk-version.txt` and checked against `vendor/VERSION` during configuration. ViTai Python SDK and model downloads are separate optional steps; see `scripts/download_vitai_sdk.sh`, `config/vitai_sensor.yaml`, and [ViTai documentation](VITAI_VIEWER_CN.md).
+`revo3_driver` uses BC Revo3 SDK `v2.3.7`, which is downloaded by `scripts/download_sdk.sh` and verified against pinned SHA-256 checksums (binaries are no longer tracked in Git). The required version is pinned in `scripts/sdk-version.txt` and checked against `vendor/VERSION` during configuration. ViTai Python SDK and model downloads are separate optional steps; see `scripts/download_vitai_sdk.sh`, `config/vitai_sensor.yaml`, and [ViTai documentation](VITAI_VIEWER_CN.md).
 
 ```bash
+cd <workspace>/src/brainco_revo3_ros2/revo3_driver
+bash scripts/download_sdk.sh
+
 cd <workspace>
 source /opt/ros/humble/setup.bash
 rosdep install --from-paths src --ignore-src --rosdistro humble -y
 colcon build --packages-up-to revo3_driver --symlink-install
 source install/setup.bash
-```
-
-To refresh the SDK:
-
-```bash
-cd <workspace>/src/brainco_revo3_ros2/revo3_driver
-bash scripts/download_sdk.sh
 ```
 
 ## Launch
