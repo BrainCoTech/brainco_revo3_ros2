@@ -6,7 +6,7 @@
   <description>
     ROS 2 ros2_control hardware interface for BrainCo Revo3 (V3) 21-DoF dexterous hand.
     Supports Modbus and CAN FD, MIT impedance control, and layout-aware touch telemetry.
-    Includes BC Revo3 SDK v2.3.5 under vendor/dist; refresh with scripts/download_sdk.sh.
+    Uses BC Revo3 SDK v2.3.7; download and verify under vendor/dist with scripts/download_sdk.sh.
   </description>
   <maintainer email="dev@brainco.cn">BrainCo</maintainer>
   <license>Apache-2.0</license>

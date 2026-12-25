@@ -23,16 +23,15 @@ brainco_revo3_ros2/
 
 ## SDK
 
-已内置经测试的 BC Revo3 SDK `v2.3.5`（位于 `revo3_driver/vendor/dist`），克隆仓库后可直接编译电机驱动，无需额外下载 C++ SDK。
-可选的 ViTai Python SDK 和传感器模型需另行准备，见
-[驱动说明](revo3_driver/README_CN.md#视触觉vitai启动与关闭)。
-
-如需手动更新 SDK：
+`revo3_driver` 使用 BC Revo3 SDK `v2.3.7`，仓库不再直接提交 `.so` 等 SDK 二进制文件。编译前请先运行脚本下载并校验固定 SHA-256 的 SDK 包：
 
 ```bash
 cd <workspace>/src/brainco_revo3_ros2/revo3_driver
 bash scripts/download_sdk.sh
 ```
+
+可选的 ViTai Python SDK 和传感器模型需另行准备，见
+[驱动说明](revo3_driver/README_CN.md#视触觉vitai启动与关闭)。
 
 ## 编译
 

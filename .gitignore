@@ -38,3 +38,11 @@ scripts/logs/
 
 # Local release validation notes
 README_revo3_readme_verify_summary.md
+
+# Downloaded BC Revo3 C/C++ SDK (fetched by revo3_driver/scripts/download_sdk.sh)
+revo3_driver/vendor/BUILD_MANIFEST.json
+revo3_driver/vendor/LICENSE
+revo3_driver/vendor/VERSION
+revo3_driver/vendor/dist/
+revo3_driver/vendor/licenses/
+revo3_driver/scripts/bc_revo3_sdk_*.zip

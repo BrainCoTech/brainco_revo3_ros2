@@ -23,16 +23,15 @@ brainco_revo3_ros2/
 
 ## SDK
 
-The tested BC Revo3 SDK `v2.3.5` is included in `revo3_driver/vendor/dist`, so a fresh clone can build the motor driver without downloading another C++ SDK.
-The optional ViTai Python SDK and sensor models must be prepared separately;
-see [the driver guide](revo3_driver/README.md#vitai-acquisition).
-
-To refresh the SDK manually:
+`revo3_driver` uses BC Revo3 SDK `v2.3.7`, which is no longer committed as a binary in Git. Download and verify the pinned archive before building:
 
 ```bash
 cd <workspace>/src/brainco_revo3_ros2/revo3_driver
 bash scripts/download_sdk.sh
 ```
+
+The optional ViTai Python SDK and sensor models must be prepared separately;
+see [the driver guide](revo3_driver/README.md#vitai-acquisition).
 
 ## Build
 
