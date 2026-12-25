@@ -396,6 +396,11 @@ public:
   [[nodiscard]] auto get_touch_frame(uint8_t slave_id) const
     -> std::optional<TouchFrame>;
 
+  /// Read a frame by public module IDs. An empty selection reads the full layout.
+  [[nodiscard]] auto get_touch_frame(
+    uint8_t slave_id, const std::vector<std::uint8_t> & module_ids) const
+    -> std::optional<TouchFrame>;
+
   /// Internally require MT point arrays and calibrated-force samples for MT/MX.
   /// The driver intentionally does not expose ADC or legacy summary selection.
   [[nodiscard]] auto configure_touch_force_output(uint8_t slave_id) -> bool;

@@ -250,6 +250,14 @@ auto Revo3TouchPipeline::Impl::configure_touch(Revo3Api & api) -> bool
     }
   }
 
+  for (const auto id : touch_config_.module_ids)
+  {
+    if (id >= module_ids_seen.size() || !module_ids_seen[id])
+    {
+      REVO3_LOG_ERROR("touch_module_ids contains module %u outside the detected layout", id);
+      return false;
+    }
+  }
   if (is_vision_touch &&
     (!std::all_of(vision_ids_seen.begin(), vision_ids_seen.end(), [](bool seen) {return seen;})))
   {

@@ -39,6 +39,8 @@ public:
     double publish_rate_hz{20.0};
     // Each volatile frame carries the static metadata required for decoding.
     std::string frame_topic{"touch/frame"};
+    // Public SDK module IDs in acquisition order. Empty selects the full layout.
+    std::vector<std::uint8_t> module_ids;
   };
 
   static constexpr std::size_t kModuleSlotCount{11};
