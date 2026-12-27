@@ -159,6 +159,8 @@ ros2 topic echo /revo3_right/revo3_joint_state/dynamic_joint_states
 ```
 
 `dynamic_joint_states` includes `current` and `motor_state`. Touch output is configured with `touch_mode: disable | summary | raw | both` in `config/protocol_left.yaml` or `config/protocol_right.yaml`. The default protocol configurations use raw touch frames with `touch_required: false`.
+Set `hardware.touch_regions` to `all` (default) or a comma-separated selection of `fingertip`, `finger_pad`, and `palm`. The SDK reads only selected module IDs. Decode partial frames by module ID. Motor and touch snapshots have independent target rates on one driver-owned I/O thread. The supplied left-hand configuration requests fingertips at 60 Hz and the right-hand configuration requests all modules at 20 Hz. Set `touch_publish_rate_hz` to control touch acquisition. When both are due, motor I/O runs first. A synchronous call can delay the next task. Enable `log_io_stats` to check SDK rates and maximum motor feedback gaps.
+
 The `revo3_touch_summary` broadcaster starts only in hardware mode with
 `touch_mode: summary` or `both`. The frame includes its layout metadata. See [the interface reference](README_INTERFACES_CN.md) for message definitions, touch services, fault handling, and controller interfaces.
 

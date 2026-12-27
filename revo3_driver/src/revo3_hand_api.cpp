@@ -14,7 +14,7 @@
 #include <typeinfo>
 #include <vector>
 
-#include <revo3/revo3.hpp>
+#include "touch_output.hpp"
 
 #include "revo3_driver/logger_macros.hpp"
 
@@ -317,6 +317,9 @@ auto Revo3Api::open() -> bool
       !impl_->config.transport.auto_detect_port.empty() ?
       impl_->config.transport.auto_detect_port : impl_->config.transport.port;
     options.port = resolved_port(configured_hint);
+    REVO3_LOG_INFO(
+      "Revo3 port: configured=%s resolved=%s",
+      configured_hint.c_str(), options.port.c_str());
 
     const auto devices = impl_->manager->discover(options);
     const auto found = std::find_if(
@@ -841,6 +844,12 @@ auto Revo3Api::set_touch_layout(uint8_t slave_id, const TouchLayout & layout) ->
 
 auto Revo3Api::get_touch_frame(uint8_t slave_id) const -> std::optional<TouchFrame>
 {
+  return get_touch_frame(slave_id, {});
+}
+
+auto Revo3Api::get_touch_frame(
+  uint8_t slave_id, const std::vector<uint8_t> & module_ids) const -> std::optional<TouchFrame>
+{
   if (!impl_ || !impl_->matches(slave_id))
   {
     return std::nullopt;
@@ -848,7 +857,8 @@ auto Revo3Api::get_touch_frame(uint8_t slave_id) const -> std::optional<TouchFra
 
   try
   {
-    const auto sdk_frame = impl_->hand->touch().snapshot();
+    const auto touch = impl_->hand->touch();
+    const auto sdk_frame = module_ids.empty() ? touch.snapshot() : touch.snapshot(module_ids);
     TouchFrame result{};
     result.sequence = sdk_frame.sequence;
     result.timestamp = to_driver_timestamp(sdk_frame.timestamp);
@@ -900,40 +910,7 @@ auto Revo3Api::configure_touch_force_output(uint8_t slave_id) -> bool
   {
     auto touch = impl_->hand->touch();
     const auto layout = touch.layout();
-    const auto is_family = [](const auto & module, const char * prefix)
-      {
-        return module.layout_id.rfind(prefix, 0) == 0;
-      };
-
-    // MT can still be left in the deprecated summary mode by older software.
-    // Force PointArray internally so force_z always has point samples to sum.
-    const auto has_mt = std::any_of(
-      layout.modules.begin(), layout.modules.end(),
-      [&is_family](const auto & module) {return is_family(module, "mt_");});
-    if (has_mt)
-    {
-      touch.set_read_mode(revo3::TouchReadMode::PointArray);
-      if (touch.read_mode() != revo3::TouchReadMode::PointArray)
-      {
-        REVO3_LOG_ERROR("Touch device did not remain in point-array mode");
-        return false;
-      }
-    }
-
-    // ADC is a diagnostic representation and is not part of the ROS driver
-    // contract. Configure every MT/MX module by its public, possibly sparse ID.
-    for (const auto & module : layout.modules)
-    {
-      if (!is_family(module, "mt_") && !is_family(module, "mx_")) continue;
-      const auto module_id = static_cast<int>(module.module_id);
-      touch.set_value_mode(revo3::TouchValueMode::Force, module_id);
-      if (touch.value_mode(module_id) != revo3::TouchValueMode::Force)
-      {
-        REVO3_LOG_ERROR(
-          "Touch module_id=%u did not remain in calibrated-force mode", module.module_id);
-        return false;
-      }
-    }
+    configure_point_output(touch, layout);
     return true;
   }
   catch (const std::exception & error)

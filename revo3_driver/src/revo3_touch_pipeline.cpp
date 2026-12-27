@@ -17,6 +17,7 @@
 
 #include "rclcpp/rclcpp.hpp"
 #include "revo3_driver/latest_value_buffer.hpp"
+#include "touch_acquisition.hpp"
 #include "revo3_driver/logger_macros.hpp"
 #include "revo3_driver/msg/touch_frame.hpp"
 
@@ -46,12 +47,6 @@ auto model_has_touch(uint8_t device_type) -> bool
       return false;
   }
   return false;
-}
-
-bool touch_module_family(
-  const Revo3Api::TouchModuleLayout & module, const std::string & prefix)
-{
-  return module.layout_id.compare(0, prefix.size(), prefix) == 0;
 }
 
 std::string make_node_name(std::string name)
@@ -86,6 +81,7 @@ public:
   auto configure(
     Revo3Api & api, std::uint8_t slave_id,
     const Revo3Api::DeviceInfoData & device_info) -> bool;
+  auto module_ids() const -> const std::vector<uint8_t> & {return module_ids_;}
   [[nodiscard]] auto available() const -> bool {return touch_available_;}
   auto activate() -> void;
   auto deactivate() -> void;
@@ -112,6 +108,7 @@ private:
   auto reset_touch_runtime() -> void;
 
   Config touch_config_{};
+  std::vector<uint8_t> module_ids_;
   std::string system_name_;
   std::array<std::string, kModuleSlotCount> touch_sensor_names_{};
   std::uint8_t slave_id_{0};
@@ -186,20 +183,13 @@ auto Revo3TouchPipeline::Impl::configure_touch(Revo3Api & api) -> bool
     return false;
   }
 
-  // TouchTopology is SDK-private. The supported public discriminator is each
-  // TouchLayout module's schema key (layout_id), with signals as a capability
-  // cross-check. This driver intentionally consumes only MT/MX point arrays;
-  // HP and independent vision-tactile fingertips require a separate pipeline.
+  // SDK-generated layout IDs are opaque. Check the data required by the ROS interfaces.
   const auto has_touch_points = [](const auto & module)
     {
       return std::find(
         module.signals.begin(), module.signals.end(), TouchSignal::kTouchPoint) !=
         module.signals.end();
     };
-  const bool is_vision_touch =
-    device_info_.device_type == static_cast<uint8_t>(DeviceModel::kUltraVisionTouch);
-  constexpr std::array<uint16_t, 6> kVisionMainLinkIds{0, 2, 4, 6, 8, 10};
-  std::array<bool, kVisionMainLinkIds.size()> vision_ids_seen{};
   std::array<bool, kModuleSlotCount> module_ids_seen{};
 
   for (const auto & module : touch_layout_->modules)
@@ -213,49 +203,14 @@ auto Revo3TouchPipeline::Impl::configure_touch(Revo3Api & api) -> bool
     }
     module_ids_seen[module.module_id] = true;
 
-    const bool is_mt = touch_module_family(module, "mt_");
-    const bool is_mx = touch_module_family(module, "mx_");
-    if ((!is_mt && !is_mx) || !has_touch_points(module) || module.point_count == 0)
+    if (!has_touch_points(module) || module.point_count == 0)
     {
       REVO3_LOG_ERROR(
         "Unsupported touch module: module_id=%u layout_id=%s points=%u; "
-        "the ROS driver accepts only non-empty mt_*/mx_* point arrays",
+        "expected TouchPoint in signals and point_count > 0",
         module.module_id, module.layout_id.c_str(), module.point_count);
       return false;
     }
-
-    if (is_vision_touch)
-    {
-      const auto id = std::find(
-        kVisionMainLinkIds.begin(), kVisionMainLinkIds.end(), module.module_id);
-      if (id == kVisionMainLinkIds.end())
-      {
-        REVO3_LOG_ERROR(
-          "Ultra VisionTouch main-link layout contains unexpected module_id=%u",
-          module.module_id);
-        return false;
-      }
-      const auto slot = static_cast<std::size_t>(std::distance(kVisionMainLinkIds.begin(), id));
-      const auto expected_region = slot == 0 ? TouchRegion::kPalm : TouchRegion::kFingerPad;
-      const auto expected_region_index = static_cast<uint8_t>(slot == 0 ? 0 : slot - 1);
-      if (vision_ids_seen[slot] || module.region != expected_region ||
-        module.region_index != expected_region_index)
-      {
-        REVO3_LOG_ERROR(
-          "Invalid Ultra VisionTouch main-link module mapping: id=%u region=%u index=%u",
-          module.module_id, static_cast<unsigned>(module.region), module.region_index);
-        return false;
-      }
-      vision_ids_seen[slot] = true;
-    }
-  }
-
-  if (is_vision_touch &&
-    (!std::all_of(vision_ids_seen.begin(), vision_ids_seen.end(), [](bool seen) {return seen;})))
-  {
-    REVO3_LOG_ERROR(
-      "Ultra VisionTouch main-link layout must contain palm 0 and finger pads 2/4/6/8/10");
-    return false;
   }
   reset_touch_state_buffers();
 
@@ -271,8 +226,19 @@ auto Revo3TouchPipeline::Impl::configure_touch(Revo3Api & api) -> bool
       module.layout_id.c_str(), module.point_count, module.signals.size());
   }
 
-  // The ROS contract is narrower than the SDK: MT always uses point arrays and
-  // MT/MX always return calibrated force. The sampling loop only reads frames.
+  try
+  {
+    module_ids_ = select_touch_modules(*touch_layout_, touch_config_.regions);
+  }
+  catch (const std::invalid_argument & error)
+  {
+    REVO3_LOG_ERROR("Touch selection failed: %s", error.what());
+    return false;
+  }
+  REVO3_LOG_INFO("Reading %zu/%zu touch modules per snapshot",
+    module_ids_.empty() ? touch_layout_->modules.size() : module_ids_.size(),
+    touch_layout_->modules.size());
+
   if (!api.configure_touch_force_output(slave_id_))
   {
     REVO3_LOG_ERROR("Touch cannot satisfy the point-array calibrated-force contract");
@@ -364,7 +330,7 @@ auto Revo3TouchPipeline::Impl::publish_touch_frame(Revo3Api::TouchFrame && frame
         source.module_id));
       return;
     }
-    // The ROS contract exposes only calibrated MT/MX point arrays. HP-only
+    // The ROS contract exposes only calibrated point arrays. HP-only
     // diagnostic signals remain available inside Revo3Api but are not published.
     target.signals.push_back(static_cast<uint8_t>(TouchSignal::kTouchPoint));
     target.point_count = layout_module->point_count;
@@ -427,11 +393,8 @@ auto Revo3TouchPipeline::Impl::cache_touch_state(const Revo3Api::TouchFrame & fr
       {
         continue;
       }
-      // MT/MX expose point arrays. Keep this derived scalar separate from the
-      // deprecated LegacyForceSummary and never apply it to HP/Vitai channels.
-      if (sample->points &&
-        (touch_module_family(layout_module, "mt_") ||
-        touch_module_family(layout_module, "mx_")))
+      if (sample->points && sample->points->size() == layout_module.point_count &&
+        sample->layout_id == layout_module.layout_id)
       {
         state.force_z =
           std::accumulate(sample->points->begin(), sample->points->end(), 0.0);
@@ -599,6 +562,7 @@ auto Revo3TouchPipeline::Impl::reset_touch_runtime() -> void
   touch_frame_publisher_.reset();
   touch_node_.reset();
   touch_layout_.reset();
+  module_ids_.clear();
   touch_available_ = false;
   reset_touch_state_buffers();
 }
@@ -770,6 +734,11 @@ auto Revo3TouchPipeline::configure(
   const Revo3Api::DeviceInfoData & device_info) -> bool
 {
   return impl_->configure(api, slave_id, device_info);
+}
+
+auto Revo3TouchPipeline::module_ids() const -> const std::vector<uint8_t> &
+{
+  return impl_->module_ids();
 }
 
 auto Revo3TouchPipeline::available() const -> bool

@@ -2,6 +2,27 @@
 Changelog for package revo3_driver
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+2.0.1 (2026-12-27)
+------------------
+
+* Add ``touch_regions`` to read fingertips, finger pads, the palm or a
+  combination directly through the SDK. Omitting the parameter selects all
+  modules. The supplied left-hand configuration now requests fingertips at
+  60 Hz. The right-hand configuration retains full-hand sampling at 20 Hz.
+* Schedule motor I/O, health checks and touch snapshots independently on
+  one driver thread. Run motor I/O first when tasks are due together.
+  Bound catch-up after overruns and allow touch rates above the motor rate.
+* Add ``log_io_stats`` to report successful motor reads, command writes and
+  touch reads per second, mean call durations, failure counts and the
+  maximum motor feedback gap. Log configured and resolved serial paths.
+* Accept SDK-reported touch layouts without hardcoded layout names or a
+  fixed VisionTouch module list. Validate point arrays and verify calibrated
+  force output in the driver and diagnostic tools. Keep point-count checks
+  for the left-hand tactile image map.
+* Skip touch rate validation when ``touch_mode`` is ``disable``.
+* Add tests for touch output modes, regional selection, sparse module IDs
+  and scheduling under load. Document configuration and timing diagnostics.
+
 2.0.0 (2026-11-30)
 ------------------
 

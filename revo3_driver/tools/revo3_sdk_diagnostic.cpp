@@ -4,7 +4,7 @@
 #include <stdexcept>
 #include <string>
 
-#include <revo3/revo3.hpp>
+#include "../src/touch_output.hpp"
 
 namespace
 {
@@ -189,8 +189,7 @@ int main(int argc, char ** argv)
                   << " index=" << static_cast<unsigned>(module.region_index)
                   << " points=" << module.point_count
                   << " layout_id=" << module.layout_id << '\n';
-        if ((module.layout_id.rfind("mt_", 0) == 0 ||
-          module.layout_id.rfind("mx_", 0) == 0) && module.point_count == 0)
+        if (revo3_driver::declares_touch_points(module) && module.point_count == 0)
         {
           ++failures;
           std::cerr << "[FAIL] touch_layout: module=" << module.module_id

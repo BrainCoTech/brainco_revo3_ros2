@@ -134,6 +134,7 @@ private:
 
   // Destruction order is IoRuntime, touch pipeline, then API. The active I/O
   // worker therefore releases its borrowed objects before either owner dies.
+  bool log_io_stats_{false};
   Revo3TouchPipeline::Config touch_config_{};
   Revo3TouchPipeline touch_pipeline_;
   std::unique_ptr<IoRuntime> io_runtime_;

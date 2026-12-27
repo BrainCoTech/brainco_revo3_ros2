@@ -1,4 +1,4 @@
-#include <revo3/revo3.hpp>
+#include "../src/touch_output.hpp"
 
 #include <chrono>
 #include <cstdio>
@@ -27,7 +27,7 @@ int main(int argc, char **argv) {
     }
 
     std::printf("=================================================================\n");
-    std::printf("        Revo3 C++ SDK MT/MX Main-Link Touch Diagnostic           \n");
+    std::printf("        Revo3 C++ SDK Main-Link Touch Diagnostic           \n");
     std::printf("=================================================================\n");
 
     revo3::Manager manager;
@@ -38,29 +38,13 @@ int main(int argc, char **argv) {
 
     auto touch = hand.touch();
     const auto active_layout = touch.layout();
-    bool has_mt = false;
     for (const auto &module : active_layout.modules) {
-      const bool is_mt = module.layout_id.rfind("mt_", 0) == 0;
-      const bool is_mx = module.layout_id.rfind("mx_", 0) == 0;
-      if (!is_mt && !is_mx) {
-        std::fprintf(stderr,
-                     "Unsupported main-link module ID=%u layout=%s; expected mt_*/mx_*\n",
-                     module.module_id, module.layout_id.c_str());
-        return 1;
-      }
-      has_mt = has_mt || is_mt;
       std::printf("  ID=%2u region=%u index=%u layout=%-20s points=%u\n",
                   module.module_id, static_cast<unsigned>(module.region),
                   module.region_index, module.layout_id.c_str(), module.point_count);
     }
 
-    if (has_mt) {
-      touch.set_read_mode(revo3::TouchReadMode::PointArray);
-    }
-    for (const auto &module : active_layout.modules) {
-      touch.set_value_mode(revo3::TouchValueMode::Force,
-                           static_cast<int>(module.module_id));
-    }
+    revo3_driver::configure_point_output(touch, active_layout);
     std::printf("[OK] Using detected layout with %zu modules, %zu regions\n",
                 active_layout.modules.size(), active_layout.regions.size());
 
@@ -70,7 +54,7 @@ int main(int argc, char **argv) {
     std::printf("[OK] Enabled Mask: 0x%04X\n", mask);
 
     // 3. Read 3 Snapshots
-    std::printf("\n--- 3. Reading 3 MT/MX Touch Snapshots ---\n");
+    std::printf("\n--- 3. Reading 3 Touch Snapshots ---\n");
     for (int frame_idx = 1; frame_idx <= 3; ++frame_idx) {
       const auto frame = touch.snapshot();
       std::printf("[Snapshot #%02d] Sequence: %llu, Modules: %zu\n", frame_idx,
@@ -120,7 +104,7 @@ int main(int argc, char **argv) {
     std::printf("  Failed operations: %llu\n", static_cast<unsigned long long>(stats.failed_operations));
 
     std::printf("\n=================================================================\n");
-    std::printf("       [SUCCESS] Revo3 MT/MX Touch Verification Completed!       \n");
+    std::printf("       [SUCCESS] Revo3 Touch Verification Completed!       \n");
     std::printf("=================================================================\n");
     return 0;
   } catch (const revo3::SdkError &error) {

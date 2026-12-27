@@ -241,6 +241,25 @@ ros2 launch revo3_driver vitai_viewer.launch.py hand_side:=left
 `launch_vision_node:=false` 当作双手入口的全局开关。系统启动已包含 ViTai 时，
 无需再单独启动 `vitai_sensor.launch.py`。
 
+### 压阻触觉分区采集
+
+在对应的 `config/protocol_left.yaml` 或 `config/protocol_right.yaml` 的现有 `hardware` 下设置，例如只读指尖并测量通信频率。
+
+```yaml
+  touch_mode: raw
+  touch_regions: "fingertip"
+  touch_publish_rate_hz: 60.0
+  log_io_stats: true
+```
+
+未指定 `touch_regions` 时按 `all` 读取完整布局。当前左手 YAML 配置为指尖 60 Hz，右手为全手 20 Hz，均默认关闭统计。可用英文逗号组合 `fingertip,finger_pad,palm`。驱动在配置时根据布局解析模块 ID，随后调用 SDK 的分模块快照。显式指定的区域缺失时，按 `touch_required` 决定配置失败或关闭触觉。原始帧只含所选模块，请按 `module_id` 解码。摘要中布局内未选模块标记为 `NotSampled`。
+
+### 电机与触觉调度及频率统计
+
+驱动在激活时创建 [I/O 线程](src/revo3_hand_hardware.cpp)。线程在 `IoRuntime::run()` 中用 [IoSchedule](src/io_schedule.hpp) 分别管理电机、健康检查和触觉的执行时间，串行调用 SDK。线程在最早的任务到期时唤醒，同时到期时先处理电机。触觉配置为 30 Hz 时，驱动目标为每秒调用 30 次触觉快照，触觉单独到期不会触发电机读写。触觉读取超时后可在下轮继续读取。电机允许最多一个周期的调度滞后用于恢复节拍，每次取最新指令。失败后该任务等待一个周期再试。
+
+SDK 同步读取一旦开始就不能被其他任务打断。两项频率均为目标值，受总线负载和调用耗时限制。用 `log_io_stats: true` 查看每约 5 秒的统计。`motor`、`write`、`touch` 分别统计电机反馈、指令和触觉快照的成功调用频率。没有控制指令时 `write` 可为零。结合 `max_feedback_gap` 检查反馈间隔，ros2_control 的 `read()` 会复用最新反馈，因此 `joint_states` 的发布频率可能高于电机反馈频率。
+
 ### 左手触觉图片
 
 实体左手以 `touch_mode: raw`（默认）或 `both` 发布 `/revo3_left/touch/frame` 后，

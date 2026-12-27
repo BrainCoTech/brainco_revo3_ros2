@@ -34,6 +34,7 @@ hardware:
   # The sole SDK I/O worker sends the latest command and reads one coherent motor
   # snapshot on this base period. ros2_control read/write never call the SDK.
   motor_io_rate_hz: 200.0
+  log_io_stats: false  # Log SDK feedback rates and latency every 5 s.
 
   # Hardware touch capability is detected from SDK DeviceInfo at runtime.
   # disable: no touch I/O; summary: scalars; raw: full frames; both: both outputs.
@@ -41,4 +42,7 @@ hardware:
   # false: invalid/unavailable touch layout or setup disables touch; motors may continue.
   # true: touch setup is mandatory and failure stops hardware configure.
   touch_required: false  # Touch is optional; if the device has no touch module, the driver will still work.
-  touch_publish_rate_hz: 20.0
+  # Target SDK snapshot rate, independently timed on the shared transport.
+  touch_publish_rate_hz: 60.0
+  # all or a comma-separated selection of fingertip, finger_pad, palm
+  touch_regions: "fingertip"

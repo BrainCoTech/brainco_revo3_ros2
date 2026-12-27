@@ -316,7 +316,7 @@ public:
     /// means that this frame did not provide points; it is not an all-zero sample.
     std::optional<std::vector<uint16_t>> points;
     // Keep the adapter model aligned with the SDK even though the current ROS
-    // touch pipeline intentionally publishes only MT/MX point-array data.
+    // touch pipeline intentionally publishes only calibrated point-array data.
     bool has_regional_forces{false};
     std::vector<uint16_t> regional_forces_mn;
     bool has_force3d{false};
@@ -392,11 +392,13 @@ public:
   /// registers and the override is lost when the Hand reconnects.
   [[nodiscard]] auto set_touch_layout(uint8_t slave_id, const TouchLayout & layout) -> bool;
 
-  /// Read one coherent frame from every currently enabled touch module.
-  [[nodiscard]] auto get_touch_frame(uint8_t slave_id) const
+  [[nodiscard]] auto get_touch_frame(uint8_t slave_id) const -> std::optional<TouchFrame>;
+  /// Empty IDs request the complete frame. Otherwise use public layout IDs.
+  [[nodiscard]] auto get_touch_frame(
+    uint8_t slave_id, const std::vector<uint8_t> & module_ids) const
     -> std::optional<TouchFrame>;
 
-  /// Internally require MT point arrays and calibrated-force samples for MT/MX.
+  /// Internally require point arrays with calibrated-force samples.
   /// The driver intentionally does not expose ADC or legacy summary selection.
   [[nodiscard]] auto configure_touch_force_output(uint8_t slave_id) -> bool;
 
