@@ -65,18 +65,18 @@ source install/setup.bash
 
 ### BC Revo3 SDK
 
-仓库已内置 C++ SDK `v2.3.5`，首次构建无需重复下载。需要刷新 SDK 时，在工作空间根目录运行：
+仓库不再直接提交 C++ SDK 的 `.so` 等二进制文件。首次构建或切换版本前，在工作空间根目录运行脚本下载并校验固定 SHA-256 的 SDK `v2.3.7` 包：
 
 ```bash
 bash src/brainco_revo3_ros2/revo3_driver/scripts/download_sdk.sh
 ```
 
-脚本默认按 `scripts/sdk-version.txt` 下载 2.3.5 的 SDK 二进制包，并解压到
+脚本默认按 `scripts/sdk-version.txt` 下载 `v2.3.7` 的 SDK 二进制包，校验 SHA-256 后解压到
 `src/brainco_revo3_ros2/revo3_driver/vendor/dist`。构建时 driver 直接链接该目录下的
 `libbc_revo3_sdk.so`，并检查 `vendor/VERSION` 与要求的版本一致；CMake 不会自动下载。
 
-默认版本无需设置环境变量。若临时测试其他已发布版本，可设置
-`BRAINCO_REVO3_SDK_VERSION`；下载和构建时使用同一个值。
+默认版本无需设置环境变量。若临时测试其他已发布版本，可同时设置
+`BRAINCO_REVO3_SDK_VERSION` 和 `BRAINCO_REVO3_SDK_SHA256`；下载和构建时使用同一个版本号。
 
 ViTai Python SDK 和各传感器模型需另行准备，不包含在上述 C++ SDK 中。
 需要视触觉采集时，在构建前运行
@@ -155,7 +155,7 @@ SDK 和固件可能独立限制速度，调高 YAML 值无法修改这些限制�
 `fail_on_runtime_health_fault=false` 仅关闭运行期间 HealthSnapshot 异常触发的
 生命周期错误；驱动仍每秒读取健康状态，并在首次及之后每 10 次连续异常时
 记录告警和真正的电机故障位。电机状态的 bit 11（`0x0800`）只表示运行中，
-不会单独触发故障。当前使用 SDK 2.3.5；bit 8（`0x0100`）堵转位只作为状态记录，
+不会单独触发故障。当前使用 SDK 2.3.7；bit 8（`0x0100`）堵转位只作为状态记录，
 `0x0900`（运行中且堵转）不再被驱动额外计入阻断故障；bit 0～5 及 SDK 上报的
 系统错误、故障数量和故障安全状态仍参与保护判定。`SafetyState::Unknown`
 单独出现时只告警，不能据此判定故障；配置/激活预检仍要求 `Operational`。
