@@ -98,10 +98,12 @@
           <!-- One active-state worker owns the SDK transport. read/write exchange
                only coherent latest-value buffers with that 200 Hz scheduler. -->
           <xacro:revo3-optional-param config="${hardware_config}" key="motor_io_rate_hz" />
+          <xacro:revo3-optional-param config="${hardware_config}" key="log_io_stats" />
           <!-- Touch capability is detected from SDK DeviceInfo.device_type at runtime. -->
           <xacro:revo3-optional-param config="${hardware_config}" key="touch_mode" />
           <xacro:revo3-optional-param config="${hardware_config}" key="touch_required" />
           <xacro:revo3-optional-param config="${hardware_config}" key="touch_publish_rate_hz" />
+          <xacro:revo3-optional-param config="${hardware_config}" key="touch_regions" />
           <!-- Optional self-describing frame topic name; the publisher is created only
                when touch_mode is raw or both. -->
           <xacro:revo3-optional-param config="${hardware_config}" key="touch_frame_topic" />

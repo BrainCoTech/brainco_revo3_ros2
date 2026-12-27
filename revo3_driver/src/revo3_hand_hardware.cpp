@@ -20,6 +20,8 @@
 #include "hardware_interface/types/hardware_interface_type_values.hpp"
 #include "pluginlib/class_list_macros.hpp"
 #include "revo3_driver/latest_value_buffer.hpp"
+#include "io_schedule.hpp"
+#include "touch_acquisition.hpp"
 #include "revo3_driver/logger_macros.hpp"
 #include "std_srvs/srv/trigger.hpp"
 #include "rclcpp/executors/single_threaded_executor.hpp"
@@ -268,7 +270,7 @@ public:
 
   auto configure(
     Revo3Api & api, Revo3TouchPipeline & touch_pipeline, std::uint8_t slave_id,
-    double motor_rate_hz, bool touch_available, double touch_rate_hz,
+    double motor_rate_hz, const Revo3TouchPipeline::Config & touch_config, bool log_io_stats,
     const std::string & hand_side, bool fail_on_runtime_health_fault) -> void
   {
     stop();
@@ -276,9 +278,10 @@ public:
     touch_pipeline_ = &touch_pipeline;
     slave_id_ = slave_id;
     motor_rate_hz_ = motor_rate_hz;
-    touch_available_ = touch_available;
+    touch_available_ = touch_pipeline.available();
     service_namespace_ = "/revo3_" + hand_side;
-    touch_rate_hz_ = touch_rate_hz;
+    touch_rate_hz_ = touch_config.publish_rate_hz;
+    log_io_stats_ = log_io_stats;
     fail_on_runtime_health_fault_ = fail_on_runtime_health_fault;
     command_buffer_.reset(MotorCommand{});
     motor_buffer_.reset(MotorSample{});
@@ -467,17 +470,6 @@ private:
     return sample;
   }
 
-  template<typename Duration>
-  static auto advance_deadline(
-    std::chrono::steady_clock::time_point & deadline, const Duration & period,
-    std::chrono::steady_clock::time_point now) -> void
-  {
-    do
-    {
-      deadline += period;
-    } while (deadline <= now);
-  }
-
   auto run() -> void
   {
     const auto motor_period = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
@@ -486,19 +478,26 @@ private:
       std::chrono::duration<double>(1.0 / touch_rate_hz_));
     const auto health_period = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
       std::chrono::duration<double>(1.0 / kHealthSampleRateHz));
-    auto next_motor = std::chrono::steady_clock::now();
-    auto next_touch = next_motor;
-    auto next_health = next_motor + health_period;
+    auto window_start = IoSchedule::Clock::now();
+    IoSchedule schedule(window_start, motor_period, touch_period, health_period, touch_available_);
+    auto last_motor = window_start;
+    using Milliseconds = std::chrono::duration<double, std::milli>;
+    double max_motor_gap_ms = 0.0;
+    double touch_ms = 0.0, read_ms = 0.0, write_ms = 0.0;
+    std::size_t read_attempts = 0, write_attempts = 0, write_ok = 0;
+    std::size_t motor_ok = 0, touch_ok = 0, touch_attempts = 0;
     logging::RepeatedErrorLog io_errors;
     std::size_t consecutive_device_faults = 0;
     std::size_t consecutive_unknown_health_states = 0;
 
     while (!stop_requested_.load(std::memory_order_acquire))
     {
+      const auto deadline = schedule.wake_at();
+      if (deadline > IoSchedule::Clock::now())
       {
         std::unique_lock<std::mutex> lock(wakeup_mutex_);
         wakeup_.wait_until(
-          lock, next_motor,
+          lock, deadline,
           [this]() {return stop_requested_.load(std::memory_order_acquire);});
       }
       if (stop_requested_.load(std::memory_order_acquire))
@@ -506,60 +505,87 @@ private:
         break;
       }
 
-      MotorCommand command{};
-      (void)command_buffer_.read_latest(command);
-      const auto command_mode = command_mode_.load(std::memory_order_acquire);
-      bool command_attempted = false;
-      bool sent = true;
-      if (command_mode == MotorCommandMode::kPosition)
+      // One pass per due task, in priority order. A touch-only wakeup
+      // must never trigger a motor command or a motor status request.
+      auto now = IoSchedule::Clock::now();
+      if (now >= schedule.motor.due)
       {
-        command_attempted = true;
-        sent = api_->send_position_command(slave_id_, command.values.positions);
-      }
-      else if (command_mode == MotorCommandMode::kMit)
-      {
-        command_attempted = true;
-        sent = api_->send_mit_command(slave_id_, command.values);
-      }
-
-      if (command_attempted)
-      {
-        if (sent)
+        MotorCommand command{};
+        (void)command_buffer_.read_latest(command);
+        const auto command_mode = command_mode_.load(std::memory_order_acquire);
+        bool command_attempted = false;
+        bool sent = true;
+        if (command_mode == MotorCommandMode::kPosition)
         {
-          io_errors.recovered(service_namespace_ + " motor command");
+          command_attempted = true;
+          sent = api_->send_position_command(slave_id_, command.values.positions);
+        }
+        else if (command_mode == MotorCommandMode::kMit)
+        {
+          command_attempted = true;
+          sent = api_->send_mit_command(slave_id_, command.values);
+        }
+
+        if (command_attempted)
+        {
+          if (log_io_stats_)
+          {
+            ++write_attempts;
+            if (sent) ++write_ok;
+            write_ms += Milliseconds(IoSchedule::Clock::now() - now).count();
+          }
+          if (sent)
+          {
+            io_errors.recovered(service_namespace_ + " motor command");
+          }
+          else
+          {
+            record_sdk_failure("motor command");
+            io_errors.failure(service_namespace_ + " motor command", "unavailable",
+              "SDK operation failed; see SDK details when available", true);
+          }
+        }
+
+        if (stop_requested_.load(std::memory_order_acquire))
+        {
+          break;
+        }
+
+        // Handle at most one external request per motor cycle, without another
+        // thread entering the SDK. The synchronous SDK call can delay this cycle.
+        if (tare_executor_) tare_executor_->spin_once(std::chrono::nanoseconds{0});
+
+        const auto read_start = log_io_stats_ ? IoSchedule::Clock::now() : now;
+        const auto status = api_->get_motor_status(slave_id_);
+        now = IoSchedule::Clock::now();
+        if (log_io_stats_)
+        {
+          ++read_attempts;
+          read_ms += Milliseconds(now - read_start).count();
+        }
+        if (status)
+        {
+          if (log_io_stats_)
+          {
+            const auto received = now;
+            max_motor_gap_ms = std::max(max_motor_gap_ms, Milliseconds(received - last_motor).count());
+            last_motor = received;
+            ++motor_ok;
+          }
+          motor_buffer_.publish(make_motor_sample(*status));
+          io_errors.recovered(service_namespace_ + " motor snapshot");
         }
         else
         {
-          record_sdk_failure("motor command");
-          io_errors.failure(service_namespace_ + " motor command", "unavailable",
+          record_sdk_failure("motor snapshot");
+          io_errors.failure(service_namespace_ + " motor snapshot", "unavailable",
             "SDK operation failed; see SDK details when available", true);
         }
+        now = IoSchedule::Clock::now();
+        schedule.motor.complete(now, status.has_value() && sent);
       }
 
-      if (stop_requested_.load(std::memory_order_acquire))
-      {
-        break;
-      }
-
-      // Handle at most one external request per motor cycle, without another
-      // thread entering the SDK. The synchronous SDK call can delay this cycle.
-      if (tare_executor_) tare_executor_->spin_once(std::chrono::nanoseconds{0});
-
-      const auto status = api_->get_motor_status(slave_id_);
-      if (status)
-      {
-        motor_buffer_.publish(make_motor_sample(*status));
-        io_errors.recovered(service_namespace_ + " motor snapshot");
-      }
-      else
-      {
-        record_sdk_failure("motor snapshot");
-        io_errors.failure(service_namespace_ + " motor snapshot", "unavailable",
-          "SDK operation failed; see SDK details when available", true);
-      }
-
-      auto now = std::chrono::steady_clock::now();
-      if (now >= next_health && !stop_requested_.load(std::memory_order_acquire))
+      if (now >= schedule.health.due && !stop_requested_.load(std::memory_order_acquire))
       {
         const auto health = api_->get_health(slave_id_);
         if (health)
@@ -659,16 +685,22 @@ private:
             "SDK operation failed; see SDK details when available", true);
         }
         now = std::chrono::steady_clock::now();
-        advance_deadline(next_health, health_period, now);
+        schedule.health.complete(now, health.has_value());
       }
 
-      if (touch_available_ && now >= next_touch &&
+      if (now >= schedule.touch.due &&
         !stop_requested_.load(std::memory_order_acquire))
       {
         // Touch is deliberately last. The SDK transaction is non-preemptible, so
         // a slow frame can delay the following transport cycle, but never blocks
         // ros2_control read/write or races another SDK call.
-        auto frame = api_->get_touch_frame(slave_id_);
+        auto frame = api_->get_touch_frame(slave_id_, touch_pipeline_->module_ids());
+        if (log_io_stats_)
+        {
+          ++touch_attempts;
+          if (frame) ++touch_ok;
+          touch_ms += Milliseconds(std::chrono::steady_clock::now() - now).count();
+        }
         if (frame)
         {
           touch_pipeline_->accept_frame(std::move(*frame));
@@ -681,11 +713,27 @@ private:
             "SDK operation failed; see SDK details when available", true);
         }
         now = std::chrono::steady_clock::now();
-        advance_deadline(next_touch, touch_period, now);
+        schedule.touch.complete(now, frame.has_value());
       }
 
       now = std::chrono::steady_clock::now();
-      advance_deadline(next_motor, motor_period, now);
+      if (log_io_stats_ && now - window_start >= std::chrono::seconds(5))
+      {
+        const double seconds = std::chrono::duration<double>(now - window_start).count();
+        REVO3_LOG_INFO(
+          "%s SDK motor=%.1f Hz max_feedback_gap=%.2f ms touch=%.1f Hz "
+          "mean_touch_call=%.2f ms touch_failures=%zu write=%.1f Hz "
+          "mean_motor_read=%.2f ms mean_motor_write=%.2f ms read_failures=%zu write_failures=%zu",
+          service_namespace_.c_str(), motor_ok / seconds, max_motor_gap_ms, touch_ok / seconds,
+          touch_attempts ? touch_ms / touch_attempts : 0.0, touch_attempts - touch_ok,
+          write_ok / seconds, read_attempts ? read_ms / read_attempts : 0.0,
+          write_attempts ? write_ms / write_attempts : 0.0,
+          read_attempts - motor_ok, write_attempts - write_ok);
+        window_start = now;
+        motor_ok = touch_ok = touch_attempts = 0;
+        read_attempts = write_attempts = write_ok = 0;
+        max_motor_gap_ms = touch_ms = read_ms = write_ms = 0.0;
+      }
     }
   }
 
@@ -698,6 +746,7 @@ private:
   std::uint8_t slave_id_{0};
   double motor_rate_hz_{200.0};
   bool touch_available_{false};
+  bool log_io_stats_{false};
   bool fail_on_runtime_health_fault_{true};
   double touch_rate_hz_{20.0};
   LatestValueBuffer<MotorCommand> command_buffer_;
@@ -907,6 +956,7 @@ auto Revo3HandHardware::parse_driver_config(const hardware_interface::HardwareIn
     {
       throw std::invalid_argument("touch_mode must be disable, summary, raw or both");
     }
+    log_io_stats_ = parse_bool(get_param(info, "log_io_stats", "false"), "log_io_stats");
     touch_config_.enabled = touch_mode != "disable";
     touch_config_.publish_summary = touch_mode == "summary" || touch_mode == "both";
     touch_config_.publish_raw_topics = touch_mode == "raw" || touch_mode == "both";
@@ -914,16 +964,14 @@ auto Revo3HandHardware::parse_driver_config(const hardware_interface::HardwareIn
     touch_config_.required = parse_bool(touch_required_str, "touch_required");
     if (touch_config_.enabled)
     {
+      const auto regions = get_param(info, "touch_regions", "all");
+      touch_config_.regions = parse_touch_regions(regions);
+      REVO3_LOG_INFO("Touch regions=%s", regions.c_str());
       touch_config_.publish_rate_hz = std::stod(touch_rate_str);
       if (!std::isfinite(touch_config_.publish_rate_hz) ||
         touch_config_.publish_rate_hz <= 0.0 || touch_config_.publish_rate_hz > 1000.0)
       {
         throw std::invalid_argument("touch_publish_rate_hz must be in (0, 1000]");
-      }
-      if (touch_config_.publish_rate_hz > motor_io_rate_hz_)
-      {
-        throw std::invalid_argument(
-                "touch_publish_rate_hz must not exceed motor_io_rate_hz");
       }
     }
   }
@@ -1291,8 +1339,7 @@ auto Revo3HandHardware::on_configure(const rclcpp_lifecycle::State & /*prev*/)
 
   io_runtime_->configure(
     *api_, touch_pipeline_, driver_config_.slave_id, motor_io_rate_hz_,
-    touch_pipeline_.available(), touch_config_.publish_rate_hz,
-    hand_side_to_string(expected_hand_side_), fail_on_runtime_health_fault_);
+    touch_config_, log_io_stats_, hand_side_to_string(expected_hand_side_), fail_on_runtime_health_fault_);
 
   REVO3_LOG_INFO(
     "Runtime capabilities: touch=%s, motor=%.1f Hz, touch=%.1f Hz, health=%.1f Hz",

@@ -37,6 +37,7 @@ public:
     // Target acquisition rate used by the shared I/O scheduler. The publisher
     // consumes the newest queued frame and may intentionally discard stale data.
     double publish_rate_hz{20.0};
+    std::vector<TouchRegion> regions;
     // Each volatile frame carries the static metadata required for decoding.
     std::string frame_topic{"touch/frame"};
   };
@@ -66,6 +67,8 @@ public:
   /// True only when the connected hardware model advertises touch and a usable
   /// layout was discovered. The ros2_control touch slots remain exported either way.
   [[nodiscard]] auto available() const -> bool;
+
+  [[nodiscard]] auto module_ids() const -> const std::vector<uint8_t> &;
 
   /// Reset scalar states and start the optional ROS publication thread.
   auto activate() -> void;

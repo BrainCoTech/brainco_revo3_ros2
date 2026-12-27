@@ -201,6 +201,11 @@ ament_export_dependencies(
   controller_interface control_msgs realtime_tools)
 
 if(BUILD_TESTING)
+  add_executable(touch_acquisition_test tests/touch_acquisition_test.cpp)
+  target_compile_features(touch_acquisition_test PRIVATE cxx_std_17)
+  target_include_directories(touch_acquisition_test PRIVATE include)
+  add_test(NAME touch_acquisition_test COMMAND touch_acquisition_test)
+
   add_executable(touch_output_test tests/touch_output_test.cpp)
   target_compile_features(touch_output_test PRIVATE cxx_std_17)
   target_link_libraries(touch_output_test bc_revo3_sdk)

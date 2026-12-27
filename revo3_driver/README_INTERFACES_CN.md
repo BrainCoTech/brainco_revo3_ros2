@@ -21,7 +21,7 @@
 
 读取策略：
 
-- 单一 I/O worker 以 200 Hz 目标频率读取完整 `State.snapshot()`；`read()` 只复制最新完整缓存。连续 20 个采集周期没有成功刷新时返回 error。
+- 单一 I/O worker 以 200 Hz 目标频率读取完整 `State.snapshot()`；`read()` 只复制最新完整缓存。已有有效反馈但缓存超过告警阈值时，驱动打印警告并继续使用上一份完整反馈。
 - 本插件连接后严格验证设备型号、物理左右手、`JointLayout.layout_id == Revo3Ultra21`
   和 `joint_count == 21`，不再把 13/16/其他布局截断为 21 个槽位。
 - 当前硬件 state interface 不导出机械 `effort`；`joint_states.effort` 若为 `NaN`，表示没有 Nm 力矩反馈。
@@ -103,7 +103,7 @@ SDK 2.0 当前不公开 `MotorOperatingState` 或 `MotorFaultCode` 枚举。驱�
 
 ## 触觉接口
 
-触觉采用“低维控制量走 state interface，完整原始数据走自定义 Topic”的混合架构。Humble 的 `StateInterface` 只能承载单个 `double`，无法把含数组、字符串和嵌套结构的 `TouchFrame` 原样交给 broadcaster；强行经过 Resource Manager 只能展开成数千个标量接口。代码上由 `Revo3TouchPipeline` 负责布局发现、低维投影、帧移交和完整消息发布；唯一 I/O worker 串行执行电机、Health 与触觉 SDK 调用。管线在 `on_configure()` 根据 `DeviceInfo.device_type` 自动识别触觉型号并读取布局，`on_activate()` 后由 I/O worker 以 20 Hz 目标频率读取整帧触觉；发布线程只组装和发布最新的原始消息。每个 ros2_control `read()` 只复制低维缓存，不调用 SDK，也不执行 ROS 发布。
+触觉采用“低维控制量走 state interface，完整原始数据走自定义 Topic”的混合架构。Humble 的 `StateInterface` 只能承载单个 `double`，无法把含数组、字符串和嵌套结构的 `TouchFrame` 原样交给 broadcaster；强行经过 Resource Manager 只能展开成数千个标量接口。代码上由 `Revo3TouchPipeline` 负责布局发现、低维投影、帧移交和完整消息发布；唯一 I/O worker 串行执行电机、Health 与触觉 SDK 调用。管线在 `on_configure()` 根据 `DeviceInfo.device_type` 自动识别触觉型号并读取布局，`on_activate()` 后由 I/O worker 按配置频率读取选中的触觉模块；发布线程只组装和发布最新的原始消息。每个 ros2_control `read()` 只复制低维缓存，不调用 SDK，也不执行 ROS 发布。
 
 ### 低维 ros2_control State Interface
 
@@ -192,9 +192,11 @@ SDK 通信错误、非法命令等其他错误路径仍可能触发 `on_error`�
 | `clamp_velocity_commands` | `false` | true 时超出 YAML 速度上限的命令被钳制；false 时拒绝命令 |
 | `fail_on_runtime_health_fault` | `true` | false 时运行期间确认的设备健康故障只告警；左右手 YAML 当前设置为 false |
 | `motor_io_rate_hz` | `200.0` | 单一 SDK I/O worker 的电机基准频率；每周期先发送最新有效命令，再读取一帧完整 motor snapshot |
-| `touch_mode` | `summary` | `disable` 停止触觉配置/采集/处理/发布；`summary` 仅汇总；`raw` 仅完整帧；`both` 两者均启用 |
+| `touch_mode` | `summary` | `disable` 停止触觉配置/采集/处理/发布；`summary` 仅汇总；`raw` 仅所选模块的原始帧；`both` 两者均启用 |
 | `touch_required` | `false` | `true` 表示触觉是必需能力，触觉初始化失败会使硬件配置失败；`false` 表示允许降级为仅电机控制 |
-| `touch_publish_rate_hz` | `20.0` | 当 `touch_mode=disable` 时忽略此参数。启用触觉时，该参数指定共享 I/O worker 中触觉任务的目标频率；它在 motor command 和 motor snapshot 之后执行，不允许高于 `motor_io_rate_hz` |
+| `touch_publish_rate_hz` | `20.0` | 当 `touch_mode=disable` 时忽略此参数。启用时独立指定触觉 SDK 快照目标频率，范围 (0, 1000] Hz。与电机同时到期时先处理电机，实际频率受共享通信耗时限制 |
+| `touch_regions` | `all` | 单独使用 `all`，或用英文逗号组合 `fingertip`（指尖）、`finger_pad`（指腹）、`palm`（手掌）。按布局解析公开模块 ID，仅在采集时读取所选模块，不更改使能掩码 |
+| `log_io_stats` | `false` | 开启后每约 5 秒记录电机读取、指令发送、触觉读取的成功频率、平均耗时（含失败调用）、失败次数及最大电机反馈间隔 |
 | `touch_frame_topic` | 按系统名生成 | 自描述触觉帧 Topic；左右手配置可分别覆盖 |
 
 > `touch_required=false` 会在触觉布局无效（包括点数为 0）或触觉输出配置失败时关闭触觉并继续电机配置；不会忽略电机状态读取、连接或关节布局错误。

@@ -392,8 +392,10 @@ public:
   /// registers and the override is lost when the Hand reconnects.
   [[nodiscard]] auto set_touch_layout(uint8_t slave_id, const TouchLayout & layout) -> bool;
 
-  /// Read one coherent frame from every currently enabled touch module.
-  [[nodiscard]] auto get_touch_frame(uint8_t slave_id) const
+  [[nodiscard]] auto get_touch_frame(uint8_t slave_id) const -> std::optional<TouchFrame>;
+  /// Empty IDs request the complete frame. Otherwise use public layout IDs.
+  [[nodiscard]] auto get_touch_frame(
+    uint8_t slave_id, const std::vector<uint8_t> & module_ids) const
     -> std::optional<TouchFrame>;
 
   /// Internally require point arrays with calibrated-force samples.

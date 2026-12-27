@@ -17,6 +17,7 @@
 
 #include "rclcpp/rclcpp.hpp"
 #include "revo3_driver/latest_value_buffer.hpp"
+#include "touch_acquisition.hpp"
 #include "revo3_driver/logger_macros.hpp"
 #include "revo3_driver/msg/touch_frame.hpp"
 
@@ -80,6 +81,7 @@ public:
   auto configure(
     Revo3Api & api, std::uint8_t slave_id,
     const Revo3Api::DeviceInfoData & device_info) -> bool;
+  auto module_ids() const -> const std::vector<uint8_t> & {return module_ids_;}
   [[nodiscard]] auto available() const -> bool {return touch_available_;}
   auto activate() -> void;
   auto deactivate() -> void;
@@ -106,6 +108,7 @@ private:
   auto reset_touch_runtime() -> void;
 
   Config touch_config_{};
+  std::vector<uint8_t> module_ids_;
   std::string system_name_;
   std::array<std::string, kModuleSlotCount> touch_sensor_names_{};
   std::uint8_t slave_id_{0};
@@ -222,6 +225,19 @@ auto Revo3TouchPipeline::Impl::configure_touch(Revo3Api & api) -> bool
       module.module_id, static_cast<unsigned>(module.region), module.region_index,
       module.layout_id.c_str(), module.point_count, module.signals.size());
   }
+
+  try
+  {
+    module_ids_ = select_touch_modules(*touch_layout_, touch_config_.regions);
+  }
+  catch (const std::invalid_argument & error)
+  {
+    REVO3_LOG_ERROR("Touch selection failed: %s", error.what());
+    return false;
+  }
+  REVO3_LOG_INFO("Reading %zu/%zu touch modules per snapshot",
+    module_ids_.empty() ? touch_layout_->modules.size() : module_ids_.size(),
+    touch_layout_->modules.size());
 
   if (!api.configure_touch_force_output(slave_id_))
   {
@@ -546,6 +562,7 @@ auto Revo3TouchPipeline::Impl::reset_touch_runtime() -> void
   touch_frame_publisher_.reset();
   touch_node_.reset();
   touch_layout_.reset();
+  module_ids_.clear();
   touch_available_ = false;
   reset_touch_state_buffers();
 }
@@ -717,6 +734,11 @@ auto Revo3TouchPipeline::configure(
   const Revo3Api::DeviceInfoData & device_info) -> bool
 {
   return impl_->configure(api, slave_id, device_info);
+}
+
+auto Revo3TouchPipeline::module_ids() const -> const std::vector<uint8_t> &
+{
+  return impl_->module_ids();
 }
 
 auto Revo3TouchPipeline::available() const -> bool
