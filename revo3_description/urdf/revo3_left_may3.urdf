@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- This URDF was automatically created by SolidWorks to URDF Exporter! Originally created by Stephen Brawner (brawner@gmail.com) 
+<!-- This URDF was automatically created by SolidWorks to URDF Exporter! Originally created by Stephen Brawner (brawner@gmail.com)
      Commit Version: 1.6.0-4-g7f85cfe  Build Version: 1.6.7995.38578
      For more information, please see http://wiki.ros.org/sw_urdf_exporter -->
 <robot
@@ -16,7 +16,7 @@
     <parent link="left_hand_base_link"/>
     <child link="left_palm"/>
     <origin rpy="0 0 0" xyz="0.0155 0 0.055"/>
-  </joint> 
+  </joint>
   <link
     name="left_hand_base_link">
     <inertial>
@@ -635,7 +635,7 @@
     <child
       link="left_index_MPR_Link" />
     <axis
-      xyz="-0.99836 0.057297 0" />
+      xyz="0.99836 -0.057297 0" />
     <limit
       lower="-0.2618"
       upper="0.2618"
@@ -888,7 +888,7 @@
     <child
       link="left_middle_MPR_Link" />
     <axis
-      xyz="-0.99982 0.019105 0" />
+      xyz="0.99982 -0.019105 0" />
     <limit
       lower="-0.2618"
       upper="0.2618"
@@ -1141,7 +1141,7 @@
     <child
       link="left_ring_MPR_Link" />
     <axis
-      xyz="-0.99982 -0.019105 0" />
+      xyz="0.99982 0.019105 0" />
     <limit
       lower="-0.2618"
       upper="0.2618"
@@ -1394,7 +1394,7 @@
     <child
       link="left_little_MPR_Link" />
     <axis
-      xyz="-0.99836 -0.057297 0" />
+      xyz="0.99836 0.057297 0" />
     <limit
       lower="-0.2618"
       upper="0.2618"

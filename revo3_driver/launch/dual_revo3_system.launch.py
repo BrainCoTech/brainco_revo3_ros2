@@ -6,6 +6,7 @@
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.conditions import UnlessCondition
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.substitutions import FindPackageShare
 
@@ -20,17 +21,24 @@ def generate_launch_description():
         DeclareLaunchArgument(
             "left_protocol_config_file",
             default_value="",
-            description="左手 Modbus 协议配置文件（YAML），留空则使用默认配置。",
+            description="左手通信协议配置文件（YAML），留空则使用默认配置。",
         ),
         DeclareLaunchArgument(
             "right_protocol_config_file",
             default_value="",
-            description="右手 Modbus 协议配置文件（YAML），留空则使用默认配置。",
+            description="右手通信协议配置文件（YAML），留空则使用默认配置。",
         ),
         DeclareLaunchArgument(
             "controllers_file",
             default_value="",
             description="控制器模板文件（YAML）覆盖项，留空则使用 revo3_controllers.yaml。",
+        ),
+        DeclareLaunchArgument(
+            "vitai_config_file",
+            default_value=PathJoinSubstitution([
+                FindPackageShare("revo3_driver"), "config", "vitai_sensor.yaml",
+            ]),
+            description="ViTai 配置文件绝对路径；默认使用安装包内 vitai_sensor.yaml。",
         ),
         DeclareLaunchArgument(
             "use_namespace",
@@ -82,6 +90,7 @@ def generate_launch_description():
         launch_arguments={
             "description_package":   LaunchConfiguration("description_package"),
             "hand_side":             "left",
+            "launch_vision_node":    "false",
             "protocol_config_file":  LaunchConfiguration("left_protocol_config_file"),
             "controllers_file":      LaunchConfiguration("controllers_file"),
             "use_namespace":         LaunchConfiguration("use_namespace"),
@@ -98,6 +107,7 @@ def generate_launch_description():
         launch_arguments={
             "description_package":   LaunchConfiguration("description_package"),
             "hand_side":             "right",
+            "launch_vision_node":    "false",
             "protocol_config_file":  LaunchConfiguration("right_protocol_config_file"),
             "controllers_file":      LaunchConfiguration("controllers_file"),
             "use_namespace":         LaunchConfiguration("use_namespace"),
@@ -109,4 +119,14 @@ def generate_launch_description():
         }.items(),
     )
 
-    return LaunchDescription(declared_arguments + [left_hand_launch, right_hand_launch])
+    vision = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(PathJoinSubstitution([
+            FindPackageShare("revo3_driver"), "launch", "vitai_sensor.launch.py",
+        ])),
+        launch_arguments={
+            "vitai_config_file": LaunchConfiguration("vitai_config_file"),
+        }.items(),
+        condition=UnlessCondition(LaunchConfiguration("if_sim")),
+    )
+    return LaunchDescription(
+        declared_arguments + [left_hand_launch, right_hand_launch, vision])

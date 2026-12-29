@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README_CN.md)
 
-ROS 2 packages for BrainCo Revo3 21-DoF dexterous hands. This repository contains the hardware driver, URDF/xacro description, and MIT command controller needed for Modbus-based control.
+ROS 2 packages for BrainCo Revo3 21-DoF dexterous hands. This repository contains the hardware driver, URDF/xacro description, and MIT command controller needed for Modbus / CAN FD control.
 
 ## Packages
 
@@ -19,18 +19,19 @@ brainco_revo3_ros2/
 - Ubuntu 22.04
 - ROS 2 Humble
 - `ros2_control`, `ros2_controllers`, `xacro`, `robot_state_publisher`
-- A Revo3 hand connected through Modbus serial for hardware mode
+- A Revo3 hand connected through Modbus serial or CAN FD for hardware mode
 
 ## SDK
 
-The tested BC Revo3 SDK `v1.0.4` is included in `revo3_driver/vendor/dist`, so a fresh clone can build without downloading extra SDK files.
-
-To refresh the SDK manually:
+`revo3_driver` uses BC Revo3 SDK `v2.3.7`, which is no longer committed as a binary in Git. Download and verify the pinned archive before building:
 
 ```bash
 cd <workspace>/src/brainco_revo3_ros2/revo3_driver
 bash scripts/download_sdk.sh
 ```
+
+The optional ViTai Python SDK and sensor models must be prepared separately;
+see [the driver guide](revo3_driver/README.md#vitai-acquisition).
 
 ## Build
 
@@ -66,7 +67,11 @@ Dual-hand mode:
 ros2 launch revo3_driver dual_revo3_system.launch.py
 ```
 
-The default protocol files use SDK auto detection. Stable serial aliases are optional and can be configured with:
+The default protocol files use `protocol: modbus` and `auto_detect: false`, with
+ports `/dev/revo3_hand_left` and `/dev/revo3_hand_right`. Configure those aliases
+below, change `port` to the actual device path, or explicitly enable discovery
+in the protocol YAML. To scan all ports, set both `auto_detect: true` and
+`auto_detect_quick: false`.
 
 ```bash
 cd ~/revo3_ws/src/brainco_revo3_ros2/revo3_driver/setup
